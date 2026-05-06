@@ -1,5 +1,10 @@
 extends CharacterBody2D
 class_name UnitBase
+
+# preload (instead of relying on class_name registration via global_script_class_cache)
+# so a fresh checkout / headless test run resolves the loader without
+# needing an editor pass first.
+const _SpriteLoader := preload("res://scripts/units/unit_sprite_loader.gd")
 ##
 ## UnitBase - Runtime instance of a unit on the battlefield.
 ##
@@ -67,10 +72,28 @@ signal target_changed(new_target: UnitBase)
 
 # ─── Visual Children (created on spawn) ──────────────────────────────────────
 
+## Real animated sprite when art is available (T113). Null on units without
+## sprites (e.g. orc / undead races until art ships) — falls back to _visual.
+var _sprite: AnimatedSprite2D = null
+
+## ColorRect placeholder. Used as fallback when no sprite_frames load, AND
+## also kept around for headless smoke tests that don't load actual PNGs.
 var _visual: ColorRect = null
+
 var _hp_bar: ColorRect = null
 var _hp_bar_bg: ColorRect = null
 var _label: Label = null
+
+## Current animation state (T113). One of: &"idle" / &"walk" / &"attack" / &"death".
+## Drives _sprite.play(...) transitions via _set_anim_state(); the death state
+## is sticky (once entered, no further transitions occur).
+var _anim_state: StringName = &"idle"
+
+## Last horizontal facing direction (-1 = left, +1 = right). Updated whenever
+## velocity has meaningful x or we're attacking a target — used to flip the
+## sprite. Default +1 so right-facing source art (most M1 units) reads
+## naturally on first spawn.
+var _facing_x: float = 1.0
 
 
 # ─── Lifecycle ───────────────────────────────────────────────────────────────
@@ -245,9 +268,11 @@ func _perform_attack(target: UnitBase) -> void:
 	_resolve_battle_context()
 	var resolver := AttackResolver.new(_battle_scene)
 	var result: Dictionary = resolver.execute_attack(self, target)
-	# resolver handles damage application internally (or via projectile hit).
-	# M2 hooks: emit attack signal here for SFX / camera shake / VFX layers.
+	# T113: Trigger attack animation regardless of resolver kind (even for
+	# "noop" we prefer to show a swing — but resolver only returns noop on
+	# error states, so we gate on a real attack having happened).
 	if result.get("kind", "noop") != "noop":
+		_set_anim_state(&"attack")
 		EventBus.unit_attacked.emit(self, target, result.get("damage", 0))
 
 
@@ -263,6 +288,7 @@ func _tick_movement(delta: float) -> void:
 		if _movement_ctrl != null:
 			_movement_ctrl.reset()
 		move_and_slide()
+		_sync_anim_to_movement()
 		return
 
 	# In attack range → stop and attack (combat tick handles damage).
@@ -271,6 +297,7 @@ func _tick_movement(delta: float) -> void:
 		if _movement_ctrl != null:
 			_movement_ctrl.reset()
 		move_and_slide()
+		_sync_anim_to_movement()
 		return
 
 	# Out of range → move via MovementController (path + boids if available).
@@ -311,6 +338,36 @@ func _tick_movement(delta: float) -> void:
 		world_origin,
 	)
 	move_and_slide()
+	_sync_anim_to_movement()
+
+
+## Reconcile animation state with the unit's current movement / combat state.
+## Called at the end of _tick_movement (every physics tick).
+##
+## Rules:
+##   - If the death anim is active, do nothing (terminal state).
+##   - If the attack anim is mid-playback, let it finish — don't interrupt
+##     it with idle/walk. Each new attack swing re-fires it from frame 0.
+##   - Otherwise: |velocity| > threshold → walk; else → idle.
+##
+## Also updates sprite facing each tick.
+func _sync_anim_to_movement() -> void:
+	if _sprite == null:
+		return
+	if _anim_state == &"death":
+		return
+	# Don't yank attack anim mid-swing.
+	if _anim_state == &"attack" and _sprite.is_playing() \
+			and _sprite.animation == &"attack":
+		_update_facing()
+		return
+	# Threshold of 8 px/sec avoids chattering between idle/walk on micro-jitter
+	# from boids steering at the destination.
+	if velocity.length() > 8.0:
+		_set_anim_state(&"walk")
+	else:
+		_set_anim_state(&"idle")
+	_update_facing()
 
 
 ## Resolve the BattleScene reference once, then cache.
@@ -528,12 +585,44 @@ func _ensure_visuals() -> void:
 	var body_diameter: float = data.collision_radius * 2.0 * VISUAL_SCALE
 	var body_radius: float = body_diameter * 0.5
 
-	# Body sprite (placeholder ColorRect).
-	_visual = ColorRect.new()
-	_visual.size = Vector2(body_diameter, body_diameter)
-	_visual.position = -_visual.size / 2.0
-	_visual.color = _faction_color()
-	add_child(_visual)
+	# T113: Try to load real sprite frames first. If the unit has art shipped
+	# (all 8 v0.0.4 Iron Pact humans), we use AnimatedSprite2D. Otherwise we
+	# fall back to the ColorRect placeholder so headless tests + un-arted
+	# races (orc, undead) keep working.
+	var frames: SpriteFrames = _try_load_sprite_frames()
+	if frames != null:
+		_sprite = AnimatedSprite2D.new()
+		_sprite.sprite_frames = frames
+		# Scale so the sprite's natural height matches body_diameter (placeholder
+		# diameter). This keeps the figure roughly the size of the old debug
+		# rect — physics radius, HP bar position, and Label offsets all stay
+		# valid without re-tuning. Width follows uniformly (preserves aspect).
+		var idle_tex: Texture2D = frames.get_frame_texture(&"idle", 0)
+		if idle_tex != null and idle_tex.get_height() > 0:
+			var s: float = body_diameter / float(idle_tex.get_height())
+			_sprite.scale = Vector2(s, s)
+		# Faction tint (subtle): tint friendly slightly blue, enemies slightly
+		# red. Keeps legibility without obscuring the underlying art. modulate
+		# is multiplicative so we lean light to avoid muddying the sprite.
+		_sprite.modulate = _faction_tint()
+		_sprite.play(&"idle")
+		add_child(_sprite)
+		_anim_state = &"idle"
+		# A tiny ColorRect "footprint shadow" still helps gameplay readability
+		# (where exactly the unit is standing on the hex). 4px tall ellipse-y
+		# rect at the unit's feet.
+		_visual = ColorRect.new()
+		_visual.size = Vector2(body_diameter * 0.7, 6.0)
+		_visual.position = Vector2(-body_diameter * 0.35, body_radius - 3.0)
+		_visual.color = Color(0.0, 0.0, 0.0, 0.35)
+		add_child(_visual)
+	else:
+		# Placeholder body (ColorRect tinted by faction, same as v0.0.3).
+		_visual = ColorRect.new()
+		_visual.size = Vector2(body_diameter, body_diameter)
+		_visual.position = -_visual.size / 2.0
+		_visual.color = _faction_color()
+		add_child(_visual)
 
 	# HP bar position: above the body.
 	var hp_bar_y: float = -body_radius - HP_BAR_HEIGHT - HP_BAR_GAP
@@ -579,10 +668,83 @@ func _update_hp_bar() -> void:
 
 
 func _play_death_visual() -> void:
-	# Fade out and remove. M1 will swap for proper death animation.
+	# T113: Switch to death anim before fading. If we have a sprite, the
+	# death frame stays visible during the fade (since death anim is one-shot).
+	# If we're on placeholder ColorRect, the rect itself fades.
+	_set_anim_state(&"death")
 	var tween: Tween = create_tween()
 	tween.tween_property(self, "modulate:a", 0.0, 0.6)
 	tween.tween_callback(queue_free)
+
+
+# ─── Sprite / Animation (T113) ──────────────────────────────────────────────
+
+## Look up the SpriteFrames for this unit. Returns null when art is missing
+## or unit_id is unset (e.g. headless FakeUnit fixtures).
+func _try_load_sprite_frames() -> SpriteFrames:
+	if data == null or data.unit_id == &"":
+		return null
+	# 1. Designer override: if data.sprite_frames was assigned in the .tres
+	#    file, honour it (allows custom skins / boss variants in v0.5+).
+	if data.sprite_frames != null:
+		return data.sprite_frames
+	# 2. Auto-build from art/units/{race}/{unit_id}_*.png at runtime.
+	return _SpriteLoader.get_sprite_frames(data.unit_id, data.race)
+
+
+## Subtle faction tint applied as AnimatedSprite2D.modulate. Light enough
+## that the underlying art reads naturally; strong enough to disambiguate
+## same-unit-on-both-sides matchups (e.g. squire vs squire) at a glance.
+func _faction_tint() -> Color:
+	match faction:
+		GameEnums.Faction.FRIENDLY: return Color(0.85, 0.95, 1.10, 1.0)  # cool blue tint
+		GameEnums.Faction.ENEMY:    return Color(1.10, 0.85, 0.85, 1.0)  # warm red tint
+		_: return Color.WHITE
+
+
+## Drive sprite animation transitions. Idempotent (re-calling with the same
+## state is a no-op, so it's safe to call from per-frame ticks).
+##
+## State semantics:
+##   &"idle"   — looped breathing pose, default when no movement / no target
+##   &"walk"   — looped, played whenever |velocity| > a small threshold
+##   &"attack" — one-shot per swing, triggered from _perform_attack()
+##   &"death"  — one-shot, sticky (never transitions out)
+func _set_anim_state(state: StringName) -> void:
+	if _sprite == null:
+		return
+	if _anim_state == &"death":
+		# Death is terminal; ignore any further transitions.
+		return
+	if _anim_state == state and state != &"attack":
+		# Already in this state, and it's not the re-triggerable attack.
+		return
+	_anim_state = state
+	# For attack we always restart the anim from frame 0 so each swing plays
+	# in full even if we re-attack mid-frame (e.g. fast units with short
+	# attack_interval like Squire 1.5s).
+	if state == &"attack":
+		_sprite.frame = 0
+	_sprite.play(state)
+
+
+## Update sprite facing based on velocity / target direction. Called from
+## physics tick. Sprites are authored facing right by convention; flip_h
+## flips them to face left when needed. Only applies x-axis facing — units
+## don't tilt up/down because the camera angle is essentially top-down.
+func _update_facing() -> void:
+	if _sprite == null:
+		return
+	# Pick a meaningful direction: prefer movement, fall back to current target.
+	var dx: float = 0.0
+	if velocity.x > 5.0 or velocity.x < -5.0:
+		dx = velocity.x
+	elif current_target != null and is_instance_valid(current_target):
+		dx = current_target.global_position.x - global_position.x
+	# Only update if there's a clear direction (avoid jitter at near-zero dx).
+	if absf(dx) > 1.0:
+		_facing_x = signf(dx)
+	_sprite.flip_h = _facing_x < 0.0
 
 
 func _faction_color() -> Color:

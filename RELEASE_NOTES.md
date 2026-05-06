@@ -11,6 +11,100 @@
 
 ---
 
+## v0.0.4 — Sprite 集成（铁誓 8 单位真·动画上场）
+
+**交付日期**：2026-05-06
+**对应里程碑**：M2 启动（T113）
+**Git HEAD**：（本次 commit 后填）
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+#### T113 — UnitSpriteLoader + UnitBase AnimatedSprite2D 集成
+
+**核心：v0.0.2 生成的 80 张铁誓动作帧（8 单位 × 10 帧：idle/walk×4/attack×4/death）从沉睡的 PNG 文件变成战场上的真·动画角色。**
+
+- **`UnitSpriteLoader`**（scripts/units/unit_sprite_loader.gd，~140 行，纯 RefCounted 静态 API）
+  - 输入 `unit_id: StringName + race: GameEnums.Race` → 输出 `SpriteFrames`，自动从 `art/units/{race}/{unit_id}_{anim}_{frame}.png` 扫描构建
+  - 4 个动画轨道：`idle`（1 帧 / loop / 4 fps）/ `walk`（4 帧 / loop / 8 fps）/ `attack`（4 帧 / one-shot / 12 fps）/ `death`（1 帧 / one-shot / 4 fps）
+  - 进程级 `_cache: Dictionary[unit_id → SpriteFrames]`：50 个单位实例只加载一次 PNG（每单位 8-10 张图，缓存命中 O(1)）
+  - **优雅降级**：缺 idle.png → 返回 null（caller fallback ColorRect）；缺 walk/attack/death → 自动用 idle 帧补全；race=NEUTRAL → 直接拒绝（无 art 文件夹）
+  - **负缓存**：unknown unit_id 失败也缓存 null，避免 `_physics_process` 中重试雪崩
+  - 8 单测 / 51 asserts 全部通过：cache hit 同实例 / 8 个铁誓单位都能完整加载 / 异常路径覆盖
+
+- **`UnitBase` 集成**（scripts/units/unit_base.gd，+170 行）
+  - `_ensure_visuals()` 优先调 `UnitSpriteLoader.get_sprite_frames`：成功 → 创建 `AnimatedSprite2D`，按 `body_diameter / sprite_height` 自动缩放（保留 collision_radius、HP bar、Label 几何不变）；失败 → 退回 v0.0.3 ColorRect 占位
+  - **状态机** `_anim_state: StringName ∈ {idle, walk, attack, death}` + `_set_anim_state()` 幂等切换
+  - `_sync_anim_to_movement()` 每帧物理 tick 调用：velocity > 8 px/s → walk / 否则 idle / 攻击中不被打断 / death 终态粘滞
+  - `_perform_attack()` 触发 attack 一次性动画
+  - `_die()` 切换到 death 动画再淡出（v0.0.3 是 ColorRect 直接 fade）
+  - **朝向系统**：`_facing_x ∈ {-1, +1}` 跟随 velocity.x（移动时）或目标方向（攻击/idle 时），通过 `_sprite.flip_h` 应用；阈值 `|dx| > 1.0` 防止抖动
+  - **派系着色**：`_faction_tint()` 通过 `AnimatedSprite2D.modulate` 给 friendly 加 `Color(0.85, 0.95, 1.10)` 冷色调 / enemy 加 `Color(1.10, 0.85, 0.85)` 暖色调；轻微但足够"瞥一眼就能分辨"
+  - **脚下阴影**：保留一个小 ColorRect 作为脚下椭圆形阴影（`size = body_diameter × 0.7 × 6px / alpha 0.35`），帮助玩家定位单位站在哪个 hex 上
+
+- **设计师覆盖钩子**：`UnitData.sprite_frames` 仍然支持 .tres 手工指定 SpriteFrames，自动 loader 仅在该字段为 null 时介入。这为 v0.5+ 皮肤系统 / boss 变体留下扩展点。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+| 类别 | 数量 / 名称 | 路径 / 备注 |
+|---|---|---|
+| **代码新增** | 2 文件 / ~310 行 | `scripts/units/unit_sprite_loader.gd` + `tests/unit/test_unit_sprite_loader.gd` |
+| **代码修改** | 1 文件 / +170 -10 | `scripts/units/unit_base.gd`（visuals + state machine + facing） |
+| **工具修改** | 1 文件 / +1 | `tools/visual_qa/milestone_capture.gd` VERSION_TAG `v003 → v004` |
+| **新增单测** | 8 测 / 51 asserts | sprite loader: cache hit / 8-unit smoke / 4 异常路径 |
+| **沿用资源** | 80 帧 PNG | `art/units/human/h{1..8}_*_idle.png + walk_0..3 + attack_0..3 + death`（v0.0.2 已生成，本次接入） |
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+- 运行 BattleScene → 看到 5v5 真·sprite 战斗：Squire 挥剑、Longbow 拉弓、Field Priest 治疗光、Sorceress 法杖发光、Silver Knight 重甲冲锋、Catapult 装填投石、Gryphon Rider 翅膀展开飞行、Crusader Captain 旗帜挥动
+- 朝向跟随移动方向自动 flip_h，攻击中朝目标
+- 受伤红 / 死亡 fade 仍然工作（HP bar + 名字标签未变）
+- 派系 tint 让同模型双方对战仍能区分（squire vs squire）
+- 测试：324/324 通过 / 2829 asserts / 1.17s
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+| 占位 / 临时项 | 替换计划 |
+|---|---|
+| 脚下椭圆 ColorRect 阴影 | T204 地图渲染管线 → 统一 sprite-based 阴影 |
+| 派系 tint via modulate | v0.5+ 玩家定制色（盾徽 + 部队染色） |
+| `UnitSpriteLoader` 进程级单缓存 | 暂不需替换 — 缓存命中已是 O(1)；除非未来加皮肤系统 |
+| 死亡动画 1 帧 + tween fadeout | v0.0.5+ 真·死亡动画序列（5-8 帧）+ 尸体保留 mechanic |
+| Idle 1 帧 + Walk 4 帧 fps 写死 | v0.0.5+ 接入 `UnitData.anim_speed_*` 配置（每单位可调） |
+| Orc / Undead 种族 | 还没有 art，loader 已支持 — 把 PNG 丢进 `art/units/orc/` 即可 |
+
+---
+
+### 5. 下一个版本计划做什么？
+
+- **T114**：Sprite 攻击效果同步（投射物、范围伤害、治疗光 VFX 与 attack 帧第 2-3 帧时序对齐）
+- **T115**：受击反馈（damage flash / hp shake / number popup）
+- **T120**：阵营选择 + 队伍编辑 UI（场外 5v5 编队界面）
+- **T121**：BattleScene 接受 `friendly_squad` / `enemy_squad` 参数（替换硬编码 const path）
+- **真机验收**：sprites 在 Honor 80 真机的实际帧率 / 内存表现验证
+
+---
+
+### 6. Vision QA 验证（gemini-2.5-flash 看图）
+
+**`v004_timeline_f0030.png`**：
+- "Units rendered as detailed CHARACTER SPRITES" — 不是 colored rectangle ✅
+- 识别出 Gryphon Rider（"human-like rider mounted on a large brown winged beast with feathered wings"）+ Sorceress（"figure with tall staff with blue glowing orb at its tip"）✅
+- 派系 tint："friendly units predominantly feature blue elements / enemy units feature dark red/brown elements" ✅
+- Hex 地格 + 山脉/水域/森林："prominent hexagonal grid lines, the clear definition of terrain features...unequivocally clear that this is a hex-tile-based battle map" ✅
+
+**`v004_timeline_f0360.png`**：
+- 派系即时分辨："Yes — instantly tell which side is friendly without reading any text" ✅
+
+---
+
 ## v0.0.3 — Ability/Buff 运行时 + 13×2 铁誓技能资源 + 80 张动作帧
 
 **交付日期**：2026-05-06
