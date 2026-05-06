@@ -112,6 +112,33 @@ enum BuildingTier {
 	T3 = 3,    # Workshop, elite
 }
 
+# ─── Terrain Type ────────────────────────────────────────────────────────────
+# Reference: docs/05-field-map/README.md §5.1
+# Determines movement speed multiplier and walkability per move_type.
+enum TerrainType {
+	GRASS = 0,         # 100% speed, walkable, baseline
+	FOREST = 1,        # 80% speed, walkable, blocks LOS
+	HILL = 2,          # 60% speed, walkable, archers gain +1 range
+	SWAMP = 3,         # 70% speed, walkable, ground only
+	WATER = 4,         # impassable for ground, flying ignores
+	MOUNTAIN = 5,      # impassable for ground, flying ignores
+	ROAD = 6,          # 130% speed bonus, walkable
+	BUILDING = 7,      # impassable, flying ignores (occupied by buildings)
+}
+
+# Speed multipliers for ground units. Flying units always = 1.0 unless WATER/MOUNTAIN.
+# Stored as Dictionary[TerrainType, float] (Godot can't have const array of floats indexed by enum).
+const TERRAIN_SPEED_MULTIPLIER: Dictionary = {
+	TerrainType.GRASS:    1.00,
+	TerrainType.FOREST:   0.80,
+	TerrainType.HILL:     0.60,
+	TerrainType.SWAMP:    0.70,
+	TerrainType.WATER:    0.00,   # impassable
+	TerrainType.MOUNTAIN: 0.00,   # impassable
+	TerrainType.ROAD:     1.30,
+	TerrainType.BUILDING: 0.00,   # impassable
+}
+
 
 # ─── Helper: damage multiplier table ────────────────────────────────────────
 # Static lookup for AttackType × ArmorType (4×4).
@@ -170,3 +197,29 @@ static func get_armor_reduction(armor_value: int) -> float:
 		return 0.0
 	var a: float = float(armor_value)
 	return (a * 0.06) / (1.0 + 0.06 * a)
+
+
+# ─── Terrain Helpers ─────────────────────────────────────────────────────────
+
+## Speed multiplier for `terrain` and given `move_type`.
+## Flying units ignore most terrain (always 1.0) but still can't go over WATER/MOUNTAIN walls.
+## Actually flying CAN go over water/mountain — those are only "impassable" for ground.
+## Building tiles block flying too (stacked occupancy).
+##
+## Returns 0.0 if the unit cannot enter that terrain (impassable).
+static func get_terrain_speed(terrain: TerrainType, move_type: MoveType) -> float:
+	# Flying units bypass all ground-only restrictions except buildings.
+	if move_type == MoveType.FLYING:
+		if terrain == TerrainType.BUILDING:
+			return 0.0
+		return 1.0
+	# Ground / Naval: use the table.
+	if not TERRAIN_SPEED_MULTIPLIER.has(terrain):
+		push_warning("[GameEnums] Unknown terrain type: %s" % terrain)
+		return 1.0
+	return TERRAIN_SPEED_MULTIPLIER[terrain]
+
+
+## Is `terrain` walkable for a unit with `move_type`?
+static func is_terrain_walkable(terrain: TerrainType, move_type: MoveType) -> bool:
+	return get_terrain_speed(terrain, move_type) > 0.0
