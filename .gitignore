@@ -1,0 +1,68 @@
+# ─── Godot 4.x ───────────────────────────────────────────────────────────────
+
+# Godot generated/cache files
+.godot/
+.import/
+
+# Imported translations (auto-generated from CSVs)
+*.translation
+
+# System/dist files
+export.cfg
+export_credentials.cfg
+
+# Mono/C# specific (we don't use C# but in case of future migration)
+.mono/
+data_*/
+
+# ─── macOS ───────────────────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# ─── Linux ───────────────────────────────────────────────────────────────────
+*~
+.fuse_hidden*
+.directory
+.Trash-*
+
+# ─── Windows ─────────────────────────────────────────────────────────────────
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# ─── IDEs ────────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.netrwhist
+
+# ─── Build artifacts ─────────────────────────────────────────────────────────
+build/
+builds/
+exports/
+*.apk
+*.aab
+*.ipa
+*.zip
+
+# Godot export presets containing keystores / signing info
+# (export_presets.cfg is committed; .credentials is local-only)
+*.credentials
+release.keystore
+debug.keystore
+*.jks
+
+# ─── Tooling local state ─────────────────────────────────────────────────────
+.cache/
+node_modules/
+.python-version
+.venv/
+
+# ─── User-specific ───────────────────────────────────────────────────────────
+local.properties
+.user.cfg

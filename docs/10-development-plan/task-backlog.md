@@ -1,0 +1,842 @@
+# 任务包拆解与依赖（Task Backlog）
+
+> 本文档将 6 大里程碑（M0-M6）的工作量拆成可独立派给 AI Agent 的**任务包（Task Package）**。
+>
+> 每个任务包都有：
+> - **任务编号 T###**（与 milestones.md 一致）
+> - **负责 Agent 角色**（来自 agent-team.md）
+> - **输入产物**（上游依赖）
+> - **输出产物**（DoD）
+> - **依赖关系**（哪些任务必须先完成）
+> - **预估工时**（人时，不是日历天）
+>
+> **使用方式**：每周一开工时，从 backlog 拉 3-8 个任务，按依赖顺序派给 Agent。
+
+---
+
+## 1. 任务包格式（统一模板）
+
+```
+T###  [里程碑] 任务名
+  Owner:    Agent 角色
+  Inputs:   依赖产物
+  Outputs:  交付物（可验证）
+  Depends:  T###, T### (前置任务)
+  Effort:   X-Y 工时
+  Skills:   [需要加载的 Skill]
+  Category: [task() 调度类别]
+```
+
+---
+
+## 2. M0 任务包（W1-W2，立项与原型骨架）
+
+### M0.1 工程脚手架
+
+```
+T001  创建 Godot 4.4 项目，配置 Android 导出
+  Owner:    Build Engineer
+  Inputs:   策划文档 09-technical/README.md
+  Outputs:  project.godot + export_presets.cfg + 一个能 F5 运行的空场景
+  Depends:  无
+  Effort:   2-4 小时
+  Skills:   []
+  Category: quick
+
+T002  项目目录结构搭建
+  Owner:    Lead Architect
+  Inputs:   策划文档 09-technical 目录规范
+  Outputs:  完整 scenes/scripts/resources/art/audio/data 目录树 + 每个目录有 README.md
+  Depends:  T001
+  Effort:   2-3 小时
+  Skills:   []
+  Category: quick
+
+T003  Git + Git LFS + GitHub 仓库
+  Owner:    Build Engineer
+  Inputs:   T002
+  Outputs:  .gitignore + .gitattributes + 远端仓库 push 成功
+  Depends:  T002
+  Effort:   1-2 小时
+  Skills:   [git-master]
+  Category: quick
+
+T004  GitHub Actions 自动构建 Android Debug APK
+  Owner:    Build Engineer
+  Inputs:   T003
+  Outputs:  .github/workflows/android-debug.yml
+            每次 push main 自动产 APK Artifact
+  Depends:  T003
+  Effort:   4-6 小时
+  Skills:   []
+  Category: deep
+  Note:     Godot Android 导出需要配置 Android SDK + JDK，CI 容器构建踩坑多
+
+T005  安装核心插件（hex tilemap, ability system, gameplay attributes）
+  Owner:    Lead Architect
+  Inputs:   T002 + 09-technical 插件清单
+  Outputs:  addons/ 目录含全部插件 + 插件加载无报错
+  Depends:  T002
+  Effort:   2-4 小时
+  Skills:   []
+  Category: unspecified-low
+```
+
+### M0.2 核心架构
+
+```
+T010  全局事件总线（EventBus）
+  Owner:    Lead Architect
+  Inputs:   T005
+  Outputs:  scripts/core/event_bus.gd（Autoload 单例）
+            支持 emit_signal / connect / disconnect
+            含单元测试
+  Depends:  T005
+  Effort:   3-4 小时
+  Skills:   []
+  Category: unspecified-low
+
+T011  全局状态（GameState）
+  Owner:    Lead Architect
+  Inputs:   T010
+  Outputs:  scripts/core/game_state.gd（Autoload）
+            含资源/单位/科技/存档接口（占位）
+  Depends:  T010
+  Effort:   3-4 小时
+  Skills:   []
+  Category: unspecified-low
+
+T012  Resource 数据驱动框架
+  Owner:    Lead Architect
+  Inputs:   策划文档 02/03/06 中所有数据表
+  Outputs:  resources/data/ 下定义：
+            UnitData / AbilityData / BuffData / BuildingData / TechData / ItemData
+            每个都是 Resource 子类
+  Depends:  T011
+  Effort:   6-8 小时
+  Skills:   []
+  Category: deep
+
+T013  单位（Unit）基类
+  Owner:    Gameplay Engineer
+  Inputs:   T012
+  Outputs:  scripts/units/unit_base.gd
+            含 HP / Move / Attack / Die 占位接口
+            支持加载 UnitData 实例化
+  Depends:  T012
+  Effort:   6-10 小时
+  Skills:   []
+  Category: deep
+
+T014  战斗场景骨架（BattleScene）
+  Owner:    Gameplay Engineer
+  Inputs:   T013
+  Outputs:  scenes/battle/battle_scene.tscn
+            可手动放 2 个单位互攻至死亡
+  Depends:  T013
+  Effort:   4-6 小时
+  Skills:   []
+  Category: unspecified-low
+```
+
+### M0.3 闭环验证
+
+```
+T020  端到端 Demo（MainMenu → Battle → Result）
+  Owner:    Gameplay Engineer
+  Inputs:   T014
+  Outputs:  3 个场景串联可玩通关
+  Depends:  T014
+  Effort:   6-10 小时
+  Skills:   []
+  Category: unspecified-low
+
+T021  Android 真机测试
+  Owner:    Build + Performance
+  Inputs:   T004 + T020
+  Outputs:  APK 在你的手机上无崩溃运行 + Performance Report v0.1
+  Depends:  T020
+  Effort:   2-3 小时
+  Skills:   []
+  Category: quick
+```
+
+**M0 总工时估算**：50-70 小时 / 2 周
+
+---
+
+## 3. M1 任务包（W3-W6，战斗 Vertical Slice）
+
+### M1.1 单位完整化
+
+```
+T100  单位移动系统（A* 寻路 + 朝向 + 速度）
+  Owner:    Gameplay Engineer
+  Inputs:   M0 完成 + 09-technical 寻路方案
+  Outputs:  scripts/units/movement.gd
+            支持 hex grid + 障碍规避
+  Depends:  T013
+  Effort:   12-16 小时
+  Skills:   []
+  Category: deep
+
+T101  单位攻击系统（普攻 + 远程弹道 + 护甲计算）
+  Owner:    Gameplay Engineer
+  Inputs:   T100 + 04-combat/README.md 数值公式
+  Outputs:  scripts/units/combat.gd
+            支持近战/远程/法师 3 类攻击
+  Depends:  T100
+  Effort:   10-14 小时
+  Skills:   []
+  Category: deep
+
+T102  实现 8 个人族兵种 Resource 数据
+  Owner:    Gameplay Designer
+  Inputs:   02-units/README.md
+  Outputs:  resources/units/human/*.tres × 8
+  Depends:  T012
+  Effort:   4-6 小时
+  Skills:   []
+  Category: quick
+
+T103  实现 8 个人族兵种动画 + 占位美术
+  Owner:    Pixel Artist
+  Inputs:   02-art-style 风格规范
+  Outputs:  art/units/human/ 含 8 单位 × 4 动作 = 32 套占位 sprite
+            （MVP 可用 itch.io 临时占位）
+  Depends:  T102
+  Effort:   16-24 小时（外包/购买）
+  Skills:   [animal-mediakit]
+  Category: visual-engineering
+
+T104  英雄系统（圣骑士 4 技能 + 大法师 4 技能）
+  Owner:    Gameplay Engineer
+  Inputs:   T101 + 02-units/heroes 部分
+  Outputs:  scripts/units/hero.gd + 8 个技能脚本
+  Depends:  T101
+  Effort:   16-24 小时
+  Skills:   []
+  Category: deep
+```
+
+### M1.2 技能 + Buff 系统
+
+```
+T110  Ability System 框架（基于 gameplay-attributes-system 插件）
+  Owner:    Lead Architect
+  Inputs:   06-skills-buffs/README.md
+  Outputs:  scripts/abilities/ability_base.gd + Cost/Cooldown/Range
+  Depends:  T012, T101
+  Effort:   12-18 小时
+  Skills:   []
+  Category: ultrabrain
+
+T111  Buff/Debuff 系统
+  Owner:    Lead Architect
+  Inputs:   T110
+  Outputs:  scripts/buffs/buff_base.gd
+            支持 stack / duration / tick / on_apply / on_remove
+  Depends:  T110
+  Effort:   10-14 小时
+  Skills:   []
+  Category: ultrabrain
+
+T112  实现 30+ Buff 类型 Resource
+  Owner:    Gameplay Designer
+  Inputs:   T111 + 06-skills-buffs 列表
+  Outputs:  resources/buffs/*.tres × 30+
+  Depends:  T111
+  Effort:   8-12 小时
+  Skills:   []
+  Category: unspecified-low
+
+T113  战斗特效系统（粒子 / 镜头震屏 / 击中感）
+  Owner:    VFX Artist
+  Inputs:   T101 + 02-art-style
+  Outputs:  art/vfx/ 含 ~20 个核心战斗特效
+  Depends:  T101
+  Effort:   16-24 小时
+  Skills:   [animal-mediakit]
+  Category: visual-engineering
+```
+
+### M1.3 战斗 UX
+
+```
+T120  战斗 HUD（HP 条 / Buff 图标 / 资源显示）
+  Owner:    UI Designer
+  Inputs:   02-art-style + 04-combat
+  Outputs:  scenes/ui/battle_hud.tscn
+  Depends:  T101
+  Effort:   12-16 小时
+  Skills:   [frontend-ui-ux]
+  Category: visual-engineering
+
+T121  战术指令面板（5 战术 + 暂停 + 单选/多选）
+  Owner:    UI Designer + Gameplay Engineer
+  Inputs:   04-combat 战术指令章节
+  Outputs:  scenes/ui/tactical_panel.tscn + 输入处理逻辑
+  Depends:  T120
+  Effort:   16-20 小时
+  Skills:   [frontend-ui-ux]
+  Category: visual-engineering
+
+T122  战斗结算界面（胜负 / 战利品 / 经验）
+  Owner:    UI Designer
+  Inputs:   04-combat 结算逻辑
+  Outputs:  scenes/ui/battle_result.tscn
+  Depends:  T120
+  Effort:   8-10 小时
+  Skills:   [frontend-ui-ux]
+  Category: visual-engineering
+
+T123  暂停 + 慢放系统
+  Owner:    Gameplay Engineer
+  Inputs:   T101
+  Outputs:  scripts/core/time_manager.gd
+            支持 0x / 0.5x / 1x / 2x
+  Depends:  T101
+  Effort:   4-6 小时
+  Skills:   []
+  Category: unspecified-low
+```
+
+### M1.4 战斗手感调优 + 测试关
+
+```
+T130  3 张战斗测试关（小规模/中规模/英雄关）
+  Owner:    Gameplay Designer
+  Inputs:   全部 M1 系统
+  Outputs:  scenes/test_battles/ × 3
+  Depends:  T101 - T123
+  Effort:   8-12 小时
+  Skills:   []
+  Category: unspecified-low
+
+T131  战斗手感调优（10+ 轮迭代）
+  Owner:    Gameplay Designer + 你（监理）
+  Inputs:   T130 + 玩家盲测反馈
+  Outputs:  数值调整文档 + 调优 commit log
+  Depends:  T130
+  Effort:   20-30 小时（贯穿 W6）
+  Skills:   []
+  Category: artistry
+
+T132  M1 Quality Gate 验收
+  Owner:    QA Engineer + 你（监理）
+  Inputs:   T130 + T131
+  Outputs:  M1-QualityGate-Report.md
+            含：手感评分 / 性能数据 / 稳定性测试 / 内存数据
+  Depends:  T131
+  Effort:   6-8 小时
+  Skills:   [review-work]
+  Category: deep
+```
+
+**M1 总工时估算**：180-260 小时 / 4 周
+
+---
+
+## 4. M2 任务包（W7-W10，大本营核心循环）
+
+### M2.1 大本营场景
+
+```
+T200  大本营主场景（视觉布局 + 摄像机）
+  Owner:    Pixel Artist + Gameplay Engineer
+  Inputs:   03-base/README.md + 02-art-style
+  Outputs:  scenes/base/main_base.tscn
+  Depends:  M1 完成
+  Effort:   16-20 小时
+  Skills:   [animal-mediakit, frontend-ui-ux]
+  Category: visual-engineering
+
+T201  建筑系统（占地 / 建造队列 / 升级 / 拆除）
+  Owner:    Gameplay Engineer
+  Inputs:   03-base/README.md
+  Outputs:  scripts/buildings/building_base.gd
+            支持 4 阶段：占位/建造中/正常/损坏
+  Depends:  T200
+  Effort:   16-24 小时
+  Skills:   []
+  Category: deep
+
+T202  实现 15 个核心建筑 Resource + 美术
+  Owner:    Gameplay Designer + Pixel Artist
+  Inputs:   T201 + 03-base 建筑表
+  Outputs:  resources/buildings/*.tres × 15 + art/buildings/ × 45 帧
+  Depends:  T201
+  Effort:   30-50 小时（含外包美术）
+  Skills:   [animal-mediakit]
+  Category: visual-engineering
+
+T203  资源系统（金/木/食物/魔法水晶/特殊资源）
+  Owner:    Gameplay Engineer
+  Inputs:   03-base 经济章节
+  Outputs:  scripts/economy/resource_manager.gd
+            支持产出 / 消耗 / 上限 / UI 显示
+  Depends:  T201
+  Effort:   8-12 小时
+  Skills:   []
+  Category: unspecified-low
+
+T204  建造 UI（建筑列表 / 升级面板 / 拖放摆放）
+  Owner:    UI Designer
+  Inputs:   T201
+  Outputs:  scenes/ui/build_panel.tscn
+  Depends:  T201
+  Effort:   16-20 小时
+  Skills:   [frontend-ui-ux]
+  Category: visual-engineering
+```
+
+### M2.2 科技与生产
+
+```
+T210  科技树系统（解锁 / 研究队列 / 前置依赖）
+  Owner:    Gameplay Engineer
+  Inputs:   03-base/tech-tree
+  Outputs:  scripts/tech/tech_manager.gd + 数据驱动
+  Depends:  T203
+  Effort:   12-16 小时
+  Skills:   []
+  Category: deep
+
+T211  实现 25 个科技 Resource
+  Owner:    Gameplay Designer
+  Inputs:   T210 + 03-base 科技表
+  Outputs:  resources/tech/*.tres × 25
+  Depends:  T210
+  Effort:   8-12 小时
+  Skills:   []
+  Category: quick
+
+T212  科技树 UI（树状视图 / 进度条 / 提示）
+  Owner:    UI Designer
+  Inputs:   T210
+  Outputs:  scenes/ui/tech_tree.tscn
+  Depends:  T210
+  Effort:   16-20 小时
+  Skills:   [frontend-ui-ux]
+  Category: visual-engineering
+
+T213  生产系统（兵营/工厂/法师塔生产兵种）
+  Owner:    Gameplay Engineer
+  Inputs:   T201 + T203
+  Outputs:  scripts/production/production_queue.gd
+  Depends:  T201, T203
+  Effort:   10-14 小时
+  Skills:   []
+  Category: deep
+
+T214  商店 UI（资源/装备/特殊道具）
+  Owner:    UI Designer + Gameplay Designer
+  Inputs:   03-base 商店章节
+  Outputs:  scenes/ui/shop.tscn + 20 个 Item Resource
+  Depends:  T203
+  Effort:   12-16 小时
+  Skills:   [frontend-ui-ux]
+  Category: visual-engineering
+```
+
+### M2.3 经济循环验证
+
+```
+T220  M2 Quality Gate（建造/科技/生产/商店全链路验证）
+  Owner:    QA + 你
+  Inputs:   T200-T214
+  Outputs:  M2-QualityGate-Report.md
+            建造 → 升级 → 生产 → 战斗 → 升级 → 解锁科技 → 解锁新兵种 闭环可玩
+  Depends:  T214
+  Effort:   8-12 小时
+  Skills:   [review-work]
+  Category: deep
+```
+
+**M2 总工时估算**：180-260 小时 / 4 周
+
+---
+
+## 5. M3 任务包（W11-W14，大地图 + 多线作战）
+
+### M3.1 大地图系统
+
+```
+T300  Hex Grid 大地图（30×30）+ 程序生成
+  Owner:    Gameplay Engineer + Tech Lead
+  Inputs:   05-worldmap/README.md + 09-technical
+  Outputs:  scripts/worldmap/world_map.gd
+            支持 seed 程序生成、地形类型、坐标转换
+  Depends:  M2 完成
+  Effort:   24-32 小时
+  Skills:   []
+  Category: ultrabrain
+
+T301  战争迷雾系统（黑/灰/亮 三态 + 视野计算）
+  Owner:    Gameplay Engineer
+  Inputs:   T300 + 05-worldmap 迷雾章节
+  Outputs:  scripts/worldmap/fog_of_war.gd
+            shader 实现性能可接受
+  Depends:  T300
+  Effort:   16-24 小时
+  Skills:   []
+  Category: ultrabrain
+
+T302  资源点系统（5 大类 × 3 等级 = 15 种）
+  Owner:    Gameplay Designer + Engineer
+  Inputs:   T300 + 05-worldmap 资源点
+  Outputs:  resources/resource_nodes/*.tres × 15 + 探索/采集脚本
+  Depends:  T300
+  Effort:   16-20 小时
+  Skills:   []
+  Category: deep
+
+T303  大地图 UI（缩放/拖动/小地图/标记）
+  Owner:    UI Designer
+  Inputs:   T300
+  Outputs:  scenes/ui/world_map_ui.tscn
+  Depends:  T300
+  Effort:   16-20 小时
+  Skills:   [frontend-ui-ux]
+  Category: visual-engineering
+```
+
+### M3.2 多线作战
+
+```
+T310  队伍系统（最多 3 队同时在外）
+  Owner:    Gameplay Engineer
+  Inputs:   07-multitasking/README.md
+  Outputs:  scripts/army/army_manager.gd
+  Depends:  T300
+  Effort:   12-16 小时
+  Skills:   []
+  Category: deep
+
+T311  异步定时回合制（队伍移动倒计时 / 战斗预约 / 自动战斗）
+  Owner:    Gameplay Engineer
+  Inputs:   T310 + 07-multitasking 异步章节
+  Outputs:  scripts/timing/turn_scheduler.gd
+            支持系统时间脱机推进
+  Depends:  T310
+  Effort:   20-28 小时
+  Skills:   []
+  Category: ultrabrain
+
+T312  自动战斗模拟器（不进战斗场景算结果）
+  Owner:    Gameplay Engineer
+  Inputs:   T311 + T101 战斗逻辑
+  Outputs:  scripts/battle/auto_battle_simulator.gd
+            纯数值模拟，输出胜负/伤亡/战利品
+  Depends:  T101, T311
+  Effort:   16-24 小时
+  Skills:   []
+  Category: ultrabrain
+
+T313  通知系统（事件汇总 / 战斗结算 / 资源到手）
+  Owner:    UI Designer + Gameplay Engineer
+  Inputs:   T311
+  Outputs:  scripts/notifications/ + scenes/ui/notification_panel.tscn
+  Depends:  T311
+  Effort:   12-16 小时
+  Skills:   [frontend-ui-ux]
+  Category: visual-engineering
+
+T314  M3 Quality Gate（多线作战 1 小时挂机健康度测试）
+  Owner:    QA + 你
+  Inputs:   T310-T313
+  Outputs:  M3-QualityGate-Report.md
+  Depends:  T313
+  Effort:   8-12 小时
+  Skills:   [review-work]
+  Category: deep
+```
+
+**M3 总工时估算**：160-220 小时 / 4 周
+
+---
+
+## 6. M4 任务包（W15-W18，内容 + 平衡）
+
+```
+T400  15 关主线战役制作（叙事 + 关卡设计 + 难度曲线）
+  Owner:    Narrative Designer + Gameplay Designer
+  Inputs:   策划文档 08-progression（如有）
+  Outputs:  scenes/campaigns/mission_01-15.tscn
+  Depends:  M3 完成
+  Effort:   60-90 小时
+  Skills:   []
+  Category: artistry
+
+T401  远征模式（程序生成无限关卡）
+  Owner:    Gameplay Designer + Engineer
+  Inputs:   T300 程序生成 + T312 自动战斗
+  Outputs:  scenes/expedition/expedition.tscn
+  Depends:  T300, T312
+  Effort:   24-32 小时
+  Skills:   []
+  Category: deep
+
+T402  数值平衡（兵种克制 / 经济曲线 / 难度曲线）
+  Owner:    Gameplay Designer + 你
+  Inputs:   全部前置
+  Outputs:  数值平衡报告 + 多轮调优 commit
+  Depends:  T400
+  Effort:   30-50 小时
+  Skills:   [review-work]
+  Category: artistry
+
+T403  装备系统（30 件装备 + 任务/商店投放）
+  Owner:    Gameplay Designer
+  Inputs:   06-skills-buffs 装备章节
+  Outputs:  resources/items/*.tres × 30
+  Depends:  M3 完成
+  Effort:   16-24 小时
+  Skills:   []
+  Category: unspecified-low
+
+T404  M4 Quality Gate（5 小时盲测不腻测试）
+  Owner:    QA + 5 名外部盲测玩家 + 你
+  Inputs:   全部内容
+  Outputs:  盲测报告 + 数值修正
+  Depends:  T403
+  Effort:   20-30 小时
+  Skills:   [review-work]
+  Category: deep
+```
+
+**M4 总工时估算**：150-230 小时 / 4 周
+
+---
+
+## 7. M5 任务包（W19-W22，商业化 + 打磨）
+
+```
+T500  IAP 商店系统（3 礼包 + 加速道具）
+  Owner:    Build Engineer
+  Inputs:   Google Play Billing v6+
+  Outputs:  scripts/iap/iap_manager.gd + 测试用沙盒账号
+  Depends:  M4 完成
+  Effort:   20-30 小时
+  Skills:   []
+  Category: deep
+
+T501  激励视频广告（AdMob / Unity Ads）
+  Owner:    Build Engineer
+  Inputs:   AdMob SDK
+  Outputs:  scripts/ads/ad_manager.gd
+  Depends:  T500
+  Effort:   12-16 小时
+  Skills:   []
+  Category: deep
+
+T502  Firebase Analytics + Crashlytics 接入
+  Owner:    Build Engineer
+  Inputs:   Firebase SDK
+  Outputs:  关键事件埋点 + 崩溃上报
+  Depends:  M4 完成
+  Effort:   12-16 小时
+  Skills:   []
+  Category: deep
+
+T503  本地化（中/英）
+  Owner:    Narrative Designer + 翻译
+  Inputs:   全部文本
+  Outputs:  i18n/ 目录 + Godot translation 资源
+  Depends:  M4 完成
+  Effort:   30-50 小时（含翻译）
+  Skills:   []
+  Category: writing
+
+T504  美术终极打磨（动画/特效/UI 细节）
+  Owner:    Pixel Artist + VFX Artist
+  Inputs:   全部资产
+  Outputs:  替换占位资产 + 统一风格审查
+  Depends:  M4 完成
+  Effort:   60-100 小时
+  Skills:   [animal-mediakit]
+  Category: visual-engineering
+
+T505  音频终极打磨（3 BGM + 30-50 SFX）
+  Owner:    Audio Designer
+  Inputs:   全部场景
+  Outputs:  audio/ 目录完整资源
+  Depends:  M4 完成
+  Effort:   30-50 小时
+  Skills:   []
+  Category: writing
+
+T506  性能优化（中端 Android 30FPS+ / 内存 ≤ 1.5GB）
+  Owner:    Performance Engineer
+  Inputs:   M4 完整版
+  Outputs:  性能优化报告 + commit log
+  Depends:  M4 完成
+  Effort:   30-50 小时
+  Skills:   []
+  Category: ultrabrain
+
+T507  M5 Quality Gate（达上架标准）
+  Owner:    QA + 你
+  Inputs:   T500-T506
+  Outputs:  M5-QualityGate-Report.md + 上架清单 Checklist
+  Depends:  T506
+  Effort:   12-16 小时
+  Skills:   [review-work]
+  Category: deep
+```
+
+**M5 总工时估算**：210-330 小时 / 4 周
+
+---
+
+## 8. M6 任务包（W23-W30，内测 + 上架）
+
+```
+T600  Google Play Console 创建 + 应用信息
+  Owner:    你（必须人类账号）+ Build Engineer
+  Inputs:   隐私政策 / 应用图标 / 截图 / 描述
+  Outputs:  Google Play 应用页面就绪
+  Depends:  M5 完成
+  Effort:   8-12 小时
+  Skills:   []
+  Category: writing
+
+T601  CBT 封测（50-100 玩家，Internal Testing）
+  Owner:    QA + 你
+  Inputs:   T600 + APK
+  Outputs:  CBT 反馈报告 + Bug 修复 commit
+  Depends:  T600
+  Effort:   80-120 小时（贯穿 2-3 周）
+  Skills:   [review-work]
+  Category: deep
+
+T602  OBT 公测（100-500 玩家，Open Testing）
+  Owner:    QA + 你 + 客服
+  Inputs:   T601 修复后版本
+  Outputs:  OBT 数据报告 + 数值微调
+  Depends:  T601
+  Effort:   80-120 小时（贯穿 2-3 周）
+  Skills:   [review-work]
+  Category: deep
+
+T603  软上线（港澳台 + 东南亚）
+  Owner:    Build + 你
+  Inputs:   T602 修复后版本
+  Outputs:  Google Play 区域上架 + 30 天数据
+  Depends:  T602
+  Effort:   20-40 小时（监控期）
+  Skills:   []
+  Category: deep
+
+T604  全球上线
+  Owner:    你
+  Inputs:   T603 数据达标
+  Outputs:  Google Play 全球可下载
+  Depends:  T603 数据 OK
+  Effort:   4-8 小时
+  Skills:   []
+  Category: quick
+```
+
+**M6 总工时估算**：200-300 小时 / 4-6 周
+
+---
+
+## 9. 任务依赖图（关键路径）
+
+```
+M0: T001 → T002 → T003 → T004
+              ↓
+              T005 → T010 → T011 → T012 → T013 → T014 → T020 → T021
+                                                                    │
+M1: ──────────────────────────────────────────────────────────────┘
+    T100 → T101 → {T102 + T103} → T104
+                ↓
+                T110 → T111 → T112
+                ↓
+                T120 → T121 → T122 → T123
+                                       ↓
+                                       T130 → T131 → T132 (Quality Gate)
+                                                       │
+M2: ──────────────────────────────────────────────────┘
+    T200 → T201 → {T202 + T203 + T204}
+                       ↓
+                       T210 → T211 → T212
+                              ↓
+                              T213 → T214 → T220 (Quality Gate)
+                                              │
+M3: ──────────────────────────────────────────┘
+    T300 → T301 → T302 → T303
+              ↓
+              T310 → T311 → T312 → T313 → T314 (Quality Gate)
+                                              │
+M4: ──────────────────────────────────────────┘
+    T400 + T401 + T403 → T402 → T404 (Quality Gate)
+                                  │
+M5: ──────────────────────────────┘
+    {T500 + T501 + T502 + T503 + T504 + T505 + T506} → T507
+                                                          │
+M6: ──────────────────────────────────────────────────────┘
+    T600 → T601 → T602 → T603 → T604
+```
+
+**关键路径关键节点**（任何一个延期 → 整体延期）：
+- T012（Resource 数据驱动）：影响所有数据型任务
+- T101（攻击系统）：影响 M1 全部 + T312 自动战斗
+- T201（建筑系统）：影响 M2 全部
+- T300（大地图）：影响 M3 + M4 全部
+- T311（异步定时）：影响多线作战核心
+- T402（数值平衡）：影响 M5 商业化基础
+
+---
+
+## 10. 总工时统计
+
+| 里程碑 | 工时区间 | 周数 | 周均工时 |
+|---|---|---|---|
+| M0 | 50-70 | 2 | 25-35 |
+| M1 | 180-260 | 4 | 45-65 |
+| M2 | 180-260 | 4 | 45-65 |
+| M3 | 160-220 | 4 | 40-55 |
+| M4 | 150-230 | 4 | 38-58 |
+| M5 | 210-330 | 4 | 53-83 |
+| M6 | 200-300 | 4-6 | 50-75 |
+| **合计** | **1130-1670** | **26-30** | **平均 ~50** |
+
+> **注意**：以上工时是 **AI Agent + 你的总投入**。
+>
+> - 你的人类工时占 **20-30%**（决策 / 验收 / 创意 / 调优 / 监理）= 230-500 小时
+> - AI Agent 工时占 **70-80%**（实现 / 测试 / 美术生成 / 数据填充）
+> - **预算估算**：1-3 万 RMB / 月 × 6-7.5 月 = **8-22 万 RMB**（含美术外包 + AI 调用 + 工具订阅）
+
+---
+
+## 11. 周报模板
+
+```markdown
+## Week N 周报（YYYY-MM-DD ~ YYYY-MM-DD）
+
+### 完成任务
+- T###  [Owner] - [DoD 验收结论]
+- ...
+
+### 进行中
+- T###  [Owner] - [当前状态] - [阻塞原因]
+
+### 阻塞 / 延期
+- 任务 / 原因 / 决策（继续 / 砍 / 换方案）
+
+### 健康检查（每周必做）
+- [ ] 完整通关一次（耗时：__ 分钟）
+- [ ] Top 3 问题：
+- [ ] 性能数据：FPS __ / 内存 __ MB / APK 大小 __ MB
+- [ ] 数值健康：经济曲线 / 难度曲线截图
+
+### 下周计划
+- T###, T###, T###（按依赖顺序排）
+```
+
+---
+
+> **任务包不是固定的，是流动的**。每周根据实际进度调整任务粒度、合并 / 拆分任务。
+> 唯一不能动的是：**Quality Gate 必须过**。
