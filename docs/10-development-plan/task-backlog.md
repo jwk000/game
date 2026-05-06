@@ -51,7 +51,7 @@
 | T104 英雄系统 | ⏸️ | - | 待 T110/T111 完成后解锁 |
 | T110 Ability 运行时 | ✅ | v0.0.3 | AbilityInstance + AbilityRegistry + UnitBase 集成 + 35 单测 |
 | T111 Buff 运行时 | ✅ | v0.0.3 | BuffInstance + BuffManager + 4×4 stack 规则 + 45 单测 |
-| T112 Buff/Ability .tres 资源 | 🚧 | v0.0.3 (planned) | 13 buff + 13 ability，按 docs/06-combat-skills §6.4.5 |
+| T112 Buff/Ability .tres 资源 | ✅ | v0.0.3 | 13 buff + 13 ability + 5 unit data 挂载 + 22 资源测试 |
 | T113 战斗特效 | ⏸️ | - | 待 T101 已完成，可并行启动 |
 | T120-T123 战斗 UX | ⏸️ | - | 依赖 T110/T111 |
 | T130-T132 Quality Gate | ⏸️ | - | 测试关 + 调优 + 验收 |
@@ -61,7 +61,7 @@
 **已交付版本**：
 - v0.0.1（commit `69556e7`）：M0 完整 + M1 部分（寻路 + 数据 + APK + 真机）
 - v0.0.2（commit `3b58f89`）：T101 攻击表现 + T103.1 参考图 + 模拟器里程碑验收
-- v0.0.3（in-progress）：T103.2 完成 + T110/T111/T112 进行中
+- v0.0.3（in-progress）：T103.2 + T110 + T111 + T112 全部完成 ✅，待集成验收 + RELEASE_NOTES + 模拟器里程碑
 
 ---
 
@@ -331,19 +331,39 @@ T111  Buff/Debuff 系统 ✅ COMPLETED v0.0.3
             diff_source_rule / 11 类 control flag / dispel 标志。
             T112 将创建 13 个 buff_*.tres 由 ability 引用 applies_buffs[]。
 
-T112  实现 Buff 类型 Resource (.tres)
+T112  实现 Buff/Ability Resource (.tres) ✅ COMPLETED v0.0.3
   Owner:    Gameplay Designer
-  Inputs:   T111 + docs/06-combat-skills/README.md §6.4.1 (11 类 buff 分类)
-  Outputs:  resources/buffs/*.tres × ~20-25
-            (按文档分类 11 类 × 1-3 实例/类 = 估 20-25 个具体 buff_id)
-            buff 清单见 docs/06-combat-skills/README.md §6.4.5 (待新增)
-  Depends:  T111
-  Effort:   6-10 小时 (实际数量按文档锁定)
+  Inputs:   T110 + T111 + docs/06-combat-skills/README.md §6.4.5 (锁定的 13+13 清单)
+  Outputs:  ✅ resources/buffs/*.tres × 13 (覆盖 GDD §6.4.1 11 类中的 8 类)
+              [buff_charge_speed, buff_charge_first_strike, debuff_slow_arcane,
+               debuff_stun_storm_hammer, aura_holy_protection, aura_devotion,
+               buff_divine_shield, buff_lightning_shield, passive_spell_empower,
+               debuff_tempest_storm, buff_dispel_immunity_marker,
+               buff_potion_cleanse_marker, buff_death_immunity]
+            ✅ resources/abilities/iron_pact/*.tres × 13 (5 兵种 + 8 英雄)
+              [priest_heal, sorceress_slow, silver_knight_charge, gryphon_storm_hammer,
+               crusader_holy_aura, duke_holy_light, duke_devotion_aura,
+               duke_divine_shield, duke_resurrection, magus_chain_lightning,
+               magus_lightning_shield, magus_spell_empower, magus_tempest]
+            ✅ scripts/gen_iron_pact_resources.py — 可复用生成器（生成 .tres 文本，
+              带 stable UID hash + ext_resource cross-ref；生成耗时 < 1 s）
+            ✅ 5 个 unit_data .tres 挂载 ability：
+              h3_field_priest → priest_heal
+              h4_sorceress → sorceress_slow
+              h5_silver_knight → silver_knight_charge
+              h7_gryphon_rider → gryphon_storm_hammer
+              h8_crusader_captain → crusader_holy_aura
+              h1_squire / h2_longbow / h6_catapult 按 GDD 设计无主动技能（abilities = []）
+            ✅ 8 个英雄 ability (.tres) 入资源库但暂不挂载（待 T104 英雄系统）
+            ✅ 22 资源验证测试 (test_iron_pact_resources.gd 13 + test_unit_ability_integration.gd 9)，
+              覆盖加载 / 字段 / cross-ref（ability ↔ buff）/ UnitBase auto-load
+  Depends:  T110, T111
+  Effort:   6-10 小时（实际 ~3 小时）
   Skills:   []
   Category: unspecified-low
-  Notes:    backlog 原写 "30+" 偏高且无依据；按 GDD §6.4.1 + §6.8 战斗示例提到的
-            buff 名 + 8 兵种主动技能附带 buff，实际可数到 20-25 个。最终数量以
-            T112 起步前更新的 docs/06-combat-skills/README.md §6.4.5 列表为准。
+  Notes:    数量从 backlog "30+" 与原修订 "20-25" 进一步收紧到 13+13（与 GDD §6.4.5
+            清单一比一对齐）。种族扩展（兽族/亡灵族）将在 v0.0.4+ 追加新增 .tres，
+            届时分类会从当前 8 类扩展到全部 11 类。
 
 T113  战斗特效系统（粒子 / 镜头震屏 / 击中感）
   Owner:    VFX Artist

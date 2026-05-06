@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=4 format=3 uid="uid://t112_ec6457b5f2e6"]
+
+[ext_resource type="Script" path="res://scripts/abilities/ability_data.gd" id="1_ability_data"]
+[ext_resource type="Resource" path="res://resources/buffs/buff_charge_speed.tres" id="2_buff_0"]
+[ext_resource type="Resource" path="res://resources/buffs/buff_charge_first_strike.tres" id="2_buff_1"]
+
+[resource]
+script = ExtResource("1_ability_data")
+ability_id = &"silver_knight_charge"
+display_name = "冲锋"
+description = "银甲骑士开战触发：1.5s 内移速 ×1.5，首击附加 +30 伤害。"
+slot = 0
+max_level = 1
+unlock_at_hero_level = 1
+mp_cost = PackedInt32Array(0)
+cooldown_sec = PackedFloat32Array(0)
+cast_range = 0
+target_type = 6
+aoe_radius = 0
+cast_time = 0
+primary_value = PackedFloat32Array(0)
+secondary_value = PackedFloat32Array(0)
+duration_sec = PackedFloat32Array(0)
+applies_buffs = [ExtResource("2_buff_0"), ExtResource("2_buff_1")]
+is_passive = true
+is_aura = false
+aura_radius = 0
+move_while_casting = true
+ignores_magic_immune = false

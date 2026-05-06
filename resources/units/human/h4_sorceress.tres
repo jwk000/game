@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="UnitData" format=3 uid="uid://b5h4sorc01"]
+[gd_resource type="Resource" script_class="UnitData" load_steps=3 format=3 uid="uid://b5h4sorc01"]
 
 [ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_unit_data"]
+[ext_resource type="Resource" path="res://resources/abilities/iron_pact/sorceress_slow.tres" id="2_ability_slow"]
 
 [resource]
 script = ExtResource("1_unit_data")
@@ -34,7 +35,7 @@ cost_wood = 40
 population_cost = 2
 build_time_sec = 26.0
 trained_at = &"sanctuary"
-abilities = []
+abilities = [ExtResource("2_ability_slow")]
 tags = PackedStringArray("humanoid", "caster", "ranged", "magic")
 is_hero = false
 is_summoned = false

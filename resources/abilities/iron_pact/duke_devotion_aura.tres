@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=3 format=3 uid="uid://t112_fd60a4ef5bd4"]
+
+[ext_resource type="Script" path="res://scripts/abilities/ability_data.gd" id="1_ability_data"]
+[ext_resource type="Resource" path="res://resources/buffs/aura_devotion.tres" id="2_buff_0"]
+
+[resource]
+script = ExtResource("1_ability_data")
+ability_id = &"duke_devotion_aura"
+display_name = "虔诚光环"
+description = "Duke 被动光环：5 格内友军 +1/+2/+3 护甲（按等级）。"
+slot = 2
+max_level = 3
+unlock_at_hero_level = 1
+mp_cost = PackedInt32Array(0)
+cooldown_sec = PackedFloat32Array(0)
+cast_range = 0
+target_type = 6
+aoe_radius = 0
+cast_time = 0
+primary_value = PackedFloat32Array(0)
+secondary_value = PackedFloat32Array(0)
+duration_sec = PackedFloat32Array(0)
+applies_buffs = [ExtResource("2_buff_0")]
+is_passive = true
+is_aura = true
+aura_radius = 5
+move_while_casting = true
+ignores_magic_immune = false

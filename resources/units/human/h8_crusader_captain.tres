@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="UnitData" format=3 uid="uid://b5h8captain01"]
+[gd_resource type="Resource" script_class="UnitData" load_steps=3 format=3 uid="uid://b5h8captain01"]
 
 [ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_unit_data"]
+[ext_resource type="Resource" path="res://resources/abilities/iron_pact/crusader_holy_aura.tres" id="2_ability_aura"]
 
 [resource]
 script = ExtResource("1_unit_data")
@@ -34,7 +35,7 @@ cost_wood = 200
 population_cost = 6
 build_time_sec = 70.0
 trained_at = &"castle"
-abilities = []
+abilities = [ExtResource("2_ability_aura")]
 tags = PackedStringArray("humanoid", "elite", "ultimate", "melee", "aura")
 is_hero = false
 is_summoned = false

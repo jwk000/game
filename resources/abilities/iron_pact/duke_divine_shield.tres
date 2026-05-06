@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=3 format=3 uid="uid://t112_679a0578b6a9"]
+
+[ext_resource type="Script" path="res://scripts/abilities/ability_data.gd" id="1_ability_data"]
+[ext_resource type="Resource" path="res://resources/buffs/buff_divine_shield.tres" id="2_buff_0"]
+
+[resource]
+script = ExtResource("1_ability_data")
+ability_id = &"duke_divine_shield"
+display_name = "神圣之盾"
+description = "Duke 自身：5/8/12s 完全免疫伤害，期间无法攻击。"
+slot = 3
+max_level = 3
+unlock_at_hero_level = 1
+mp_cost = PackedInt32Array(75, 75, 75)
+cooldown_sec = PackedFloat32Array(35, 35, 35)
+cast_range = 0
+target_type = 0
+aoe_radius = 0
+cast_time = 0
+primary_value = PackedFloat32Array(0)
+secondary_value = PackedFloat32Array(0)
+duration_sec = PackedFloat32Array(5, 8, 12)
+applies_buffs = [ExtResource("2_buff_0")]
+is_passive = false
+is_aura = false
+aura_radius = 0
+move_while_casting = true
+ignores_magic_immune = false

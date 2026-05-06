@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="BuffData" load_steps=2 format=3 uid="uid://t112_63a2da2f041c"]
+
+[ext_resource type="Script" path="res://scripts/buffs/buff_data.gd" id="1_buff_data"]
+
+[resource]
+script = ExtResource("1_buff_data")
+buff_id = &"buff_charge_first_strike"
+display_name = "冲锋·首击"
+description = "首次攻击时附加 +30 真实伤害（一次性，标记位）。"
+category = 4
+duration_sec = 1.5
+tick_interval_sec = 0
+max_stacks = 1
+same_source_rule = 1
+diff_source_rule = 2
+primary_value = 30
+secondary_value = 0
+stack_cap = -1
+move_speed_multiplier = 1
+attack_speed_multiplier = 1
+damage_dealt_multiplier = 1
+damage_taken_multiplier = 1
+armor_modifier = 0
+hp_regen_per_sec = 0
+stuns = false
+silences = false
+roots = false
+disarms = false
+grants_invuln = false
+grants_magic_immune = false
+grants_stealth = false
+is_dispellable = true
+is_debuff = false

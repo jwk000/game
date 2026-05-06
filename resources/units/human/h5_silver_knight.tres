@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="UnitData" format=3 uid="uid://b5h5knight01"]
+[gd_resource type="Resource" script_class="UnitData" load_steps=3 format=3 uid="uid://b5h5knight01"]
 
 [ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_unit_data"]
+[ext_resource type="Resource" path="res://resources/abilities/iron_pact/silver_knight_charge.tres" id="2_ability_charge"]
 
 [resource]
 script = ExtResource("1_unit_data")
@@ -34,7 +35,7 @@ cost_wood = 60
 population_cost = 4
 build_time_sec = 35.0
 trained_at = &"barracks_t2"
-abilities = []
+abilities = [ExtResource("2_ability_charge")]
 tags = PackedStringArray("humanoid", "cavalry", "elite", "melee")
 is_hero = false
 is_summoned = false

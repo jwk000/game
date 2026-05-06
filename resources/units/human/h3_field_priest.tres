@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="UnitData" format=3 uid="uid://b5h3priest01"]
+[gd_resource type="Resource" script_class="UnitData" load_steps=3 format=3 uid="uid://b5h3priest01"]
 
 [ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_unit_data"]
+[ext_resource type="Resource" path="res://resources/abilities/iron_pact/priest_heal.tres" id="2_ability_heal"]
 
 [resource]
 script = ExtResource("1_unit_data")
@@ -34,7 +35,7 @@ cost_wood = 50
 population_cost = 2
 build_time_sec = 24.0
 trained_at = &"sanctuary"
-abilities = []
+abilities = [ExtResource("2_ability_heal")]
 tags = PackedStringArray("humanoid", "caster", "healer", "support")
 is_hero = false
 is_summoned = false

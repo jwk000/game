@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=2 format=3 uid="uid://t112_c55fbbef1271"]
+
+[ext_resource type="Script" path="res://scripts/abilities/ability_data.gd" id="1_ability_data"]
+
+[resource]
+script = ExtResource("1_ability_data")
+ability_id = &"duke_holy_light"
+display_name = "圣光术"
+description = "Duke 单体治疗（同时对亡灵造成伤害，逻辑由 T104 处理）。"
+slot = 1
+max_level = 3
+unlock_at_hero_level = 1
+mp_cost = PackedInt32Array(55, 65, 75)
+cooldown_sec = PackedFloat32Array(8, 8, 8)
+cast_range = 4
+target_type = 2
+aoe_radius = 0
+cast_time = 0
+primary_value = PackedFloat32Array(200, 350, 500)
+secondary_value = PackedFloat32Array(0)
+duration_sec = PackedFloat32Array(0)
+applies_buffs = []
+is_passive = false
+is_aura = false
+aura_radius = 0
+move_while_casting = true
+ignores_magic_immune = false

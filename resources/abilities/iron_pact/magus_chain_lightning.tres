@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=2 format=3 uid="uid://t112_559c9da9611d"]
+
+[ext_resource type="Script" path="res://scripts/abilities/ability_data.gd" id="1_ability_data"]
+
+[resource]
+script = ExtResource("1_ability_data")
+ability_id = &"magus_chain_lightning"
+display_name = "连锁闪电"
+description = "Magus 多目标弹射：主目标 + 至多 4 跳，每次衰减 25%。"
+slot = 1
+max_level = 3
+unlock_at_hero_level = 1
+mp_cost = PackedInt32Array(75, 75, 75)
+cooldown_sec = PackedFloat32Array(9, 9, 9)
+cast_range = 6
+target_type = 3
+aoe_radius = 0
+cast_time = 0
+primary_value = PackedFloat32Array(100, 175, 250)
+secondary_value = PackedFloat32Array(4, 4, 4)
+duration_sec = PackedFloat32Array(0)
+applies_buffs = []
+is_passive = false
+is_aura = false
+aura_radius = 0
+move_while_casting = true
+ignores_magic_immune = false

@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=3 format=3 uid="uid://t112_79ae9cc5ffdd"]
+
+[ext_resource type="Script" path="res://scripts/abilities/ability_data.gd" id="1_ability_data"]
+[ext_resource type="Resource" path="res://resources/buffs/passive_spell_empower.tres" id="2_buff_0"]
+
+[resource]
+script = ExtResource("1_ability_data")
+ability_id = &"magus_spell_empower"
+display_name = "强化法术"
+description = "Magus 被动：法伤 ×1.1/×1.2/×1.3（按等级）。"
+slot = 3
+max_level = 3
+unlock_at_hero_level = 1
+mp_cost = PackedInt32Array(0)
+cooldown_sec = PackedFloat32Array(0)
+cast_range = 0
+target_type = 6
+aoe_radius = 0
+cast_time = 0
+primary_value = PackedFloat32Array(0)
+secondary_value = PackedFloat32Array(0)
+duration_sec = PackedFloat32Array(0)
+applies_buffs = [ExtResource("2_buff_0")]
+is_passive = true
+is_aura = false
+aura_radius = 0
+move_while_casting = true
+ignores_magic_immune = false

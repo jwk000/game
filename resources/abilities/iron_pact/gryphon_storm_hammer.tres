@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=3 format=3 uid="uid://t112_7643664e995a"]
+
+[ext_resource type="Script" path="res://scripts/abilities/ability_data.gd" id="1_ability_data"]
+[ext_resource type="Resource" path="res://resources/buffs/debuff_stun_storm_hammer.tres" id="2_buff_0"]
+
+[resource]
+script = ExtResource("1_ability_data")
+ability_id = &"gryphon_storm_hammer"
+display_name = "风暴之锤"
+description = "狮鹫骑士单体爆发：高伤 + 2s 眩晕。"
+slot = 0
+max_level = 1
+unlock_at_hero_level = 1
+mp_cost = PackedInt32Array(80)
+cooldown_sec = PackedFloat32Array(30)
+cast_range = 4
+target_type = 3
+aoe_radius = 0
+cast_time = 0
+primary_value = PackedFloat32Array(200)
+secondary_value = PackedFloat32Array(0)
+duration_sec = PackedFloat32Array(2)
+applies_buffs = [ExtResource("2_buff_0")]
+is_passive = false
+is_aura = false
+aura_radius = 0
+move_while_casting = true
+ignores_magic_immune = false

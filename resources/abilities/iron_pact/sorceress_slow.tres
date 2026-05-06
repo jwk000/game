@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=3 format=3 uid="uid://t112_c10f5cfad49b"]
+
+[ext_resource type="Script" path="res://scripts/abilities/ability_data.gd" id="1_ability_data"]
+[ext_resource type="Resource" path="res://resources/buffs/debuff_slow_arcane.tres" id="2_buff_0"]
+
+[resource]
+script = ExtResource("1_ability_data")
+ability_id = &"sorceress_slow"
+display_name = "减速术"
+description = "女巫对单个敌军施放减速。"
+slot = 0
+max_level = 1
+unlock_at_hero_level = 1
+mp_cost = PackedInt32Array(60)
+cooldown_sec = PackedFloat32Array(12)
+cast_range = 5
+target_type = 3
+aoe_radius = 0
+cast_time = 0
+primary_value = PackedFloat32Array(0)
+secondary_value = PackedFloat32Array(0)
+duration_sec = PackedFloat32Array(8)
+applies_buffs = [ExtResource("2_buff_0")]
+is_passive = false
+is_aura = false
+aura_radius = 0
+move_while_casting = true
+ignores_magic_immune = false

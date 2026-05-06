@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="AbilityData" load_steps=2 format=3 uid="uid://t112_2939f4107458"]
+
+[ext_resource type="Script" path="res://scripts/abilities/ability_data.gd" id="1_ability_data"]
+
+[resource]
+script = ExtResource("1_ability_data")
+ability_id = &"duke_resurrection"
+display_name = "复活术"
+description = "Duke 终极：复活近期阵亡的友军单位。详细逻辑由 T104 实现。"
+slot = 4
+max_level = 1
+unlock_at_hero_level = 6
+mp_cost = PackedInt32Array(250)
+cooldown_sec = PackedFloat32Array(240)
+cast_range = 5
+target_type = 5
+aoe_radius = 3
+cast_time = 0
+primary_value = PackedFloat32Array(0)
+secondary_value = PackedFloat32Array(0)
+duration_sec = PackedFloat32Array(0)
+applies_buffs = []
+is_passive = false
+is_aura = false
+aura_radius = 0
+move_while_casting = true
+ignores_magic_immune = false

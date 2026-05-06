@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="BuffData" load_steps=2 format=3 uid="uid://t112_72f63a853d96"]
+
+[ext_resource type="Script" path="res://scripts/buffs/buff_data.gd" id="1_buff_data"]
+
+[resource]
+script = ExtResource("1_buff_data")
+buff_id = &"debuff_tempest_storm"
+display_name = "暴风雨·持续伤害"
+description = "Magus 终极：5 格圆形 AoE 内每秒 60 伤害，可叠加（不同来源）。"
+category = 6
+duration_sec = 8
+tick_interval_sec = 1
+max_stacks = 5
+same_source_rule = 0
+diff_source_rule = 3
+primary_value = 60
+secondary_value = 0
+stack_cap = -1
+move_speed_multiplier = 1
+attack_speed_multiplier = 1
+damage_dealt_multiplier = 1
+damage_taken_multiplier = 1
+armor_modifier = 0
+hp_regen_per_sec = 0
+stuns = false
+silences = false
+roots = false
+disarms = false
+grants_invuln = false
+grants_magic_immune = false
+grants_stealth = false
+is_dispellable = true
+is_debuff = true
