@@ -152,11 +152,28 @@
 - **T112** — 30+ Buff Resource 数据（与 GDD §6 对齐）
 - **T113** — 战斗特效：Splash 爆炸 / 死亡溅血 / 升级粒子
 
-#### v0.0.2 真机里程碑验收（待执行）
-- 重新构建 APK + 部署 Honor 80
-- 验证 5v5 战斗在真机上：projectile + melee swing 视觉正常、节奏 ~30–40s、HP 条响应正常
-- 性能采集：cpu/mem/fps（对比 v0.0.1 311MB / 60Hz / 44%CPU 基线）
-- 截图存档作为 v0.0.2 真机验收凭证
+#### v0.0.2 里程碑验收（已完成 · 模拟器策略）
+
+按用户指示"开发期间用模拟器、里程碑节点视情况上真机"，**v0.0.2 选择模拟器（Godot Editor 渲染）做里程碑验收**，跳过本轮真机重部署。
+
+**验收脚本**：`tools/visual_qa/milestone_capture.gd` —— 启动 BattleScene、监听 EventBus 战斗事件、在关键时间点 + 信号触发点截图，跑完整生命周期到 `battle_ended`。
+
+**验收数据**（一次性运行，1080×1920 sRGB PNG，存于 `build/milestone_qa/` gitignored）：
+- 战斗时长：**1797 帧 / 29.95s**（与 smoke test 37.25s 一致量级）
+- 战斗结果：**victor=victory** · friendly_alive=4（1 阵亡）· enemy_alive=0（5 阵亡）
+- 截图数量：**12 张**（7 个 timeline + 1 ranged_first + 2 splash + 2 victory + 1 final）
+- 关键事件：
+  - frame 146 — Longbow 首次远程命中（dmg=17）
+  - frame 175 — Catapult 首次溅射攻击（dmg=150）
+  - frame 1797 — battle_ended 信号触发（victor=victory）
+
+**Vision QA 关键确认**（gemini-2.5-flash 看图 4 张）：
+- `splash_first_dmg150.png`：识别"**purple spherical projectile** 从 friendly 单位射向 enemy Squire @ 700,570" → Projectile 视觉系统工作 ✅
+- `splash_impact_dmg150.png`：识别"**Small orange and purple projectiles mid-flight**" + "enemy HP bars partially depleted (red)" → 多弹体并行 + 伤害结算 ✅
+- `battle_end_victory.png`：识别"**VICTORY! 大字 + Restart + Back to Menu 按钮 + 4/5 vs 0/5 statistics**" → Victory UI ✅
+- `timeline_f0030.png`：识别"5 blue + 5 red 单位 + 满格绿色 HP 条 + UI 5/5 vs 5/5 FIGHTING" → 部署正常 ✅
+
+**Honor 80 真机重部署**：本轮**不做**。下次推进到 v0.0.3 完成（T110 Ability 框架 + T103.2 sprite 动作帧）后，统一一次真机部署，作为 v0.0.3 真机里程碑验收。性能基线（v0.0.1: 311MB / 60Hz / 44% CPU）保留为 baseline。
 
 ---
 
