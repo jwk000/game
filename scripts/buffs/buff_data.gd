@@ -115,6 +115,12 @@ func validate() -> Array[String]:
 
 
 func _to_string() -> String:
-	return "[BuffData id=%s cat=%s dur=%.1fs]" % [
-		buff_id, GameEnums.BuffCategory.keys()[category], duration_sec,
-	]
+	# BuffCategory has non-contiguous values (BUFF_GENERIC = 99), so .keys()[category]
+	# crashes. Use find_key for a robust label lookup.
+	var cat_name: String = "?"
+	var cat_keys: Array = GameEnums.BuffCategory.keys()
+	for k in cat_keys:
+		if GameEnums.BuffCategory[k] == category:
+			cat_name = String(k)
+			break
+	return "[BuffData id=%s cat=%s dur=%.1fs]" % [buff_id, cat_name, duration_sec]

@@ -50,7 +50,7 @@
 | T103.2 80 张动作帧 | ✅ | v0.0.3 | art/units/human/h{1..8}_*_{idle,walk_0..3,attack_0..3,death}.png |
 | T104 英雄系统 | ⏸️ | - | 待 T110/T111 完成后解锁 |
 | T110 Ability 运行时 | ✅ | v0.0.3 | AbilityInstance + AbilityRegistry + UnitBase 集成 + 35 单测 |
-| T111 Buff 运行时 | 🚧 | v0.0.3 (planned) | BuffInstance + BuffManager + UnitBase 集成 |
+| T111 Buff 运行时 | ✅ | v0.0.3 | BuffInstance + BuffManager + 4×4 stack 规则 + 45 单测 |
 | T112 Buff/Ability .tres 资源 | 🚧 | v0.0.3 (planned) | 13 buff + 13 ability，按 docs/06-combat-skills §6.4.5 |
 | T113 战斗特效 | ⏸️ | - | 待 T101 已完成，可并行启动 |
 | T120-T123 战斗 UX | ⏸️ | - | 依赖 T110/T111 |
@@ -302,19 +302,34 @@ T110  Ability System 运行时（自研，无插件依赖）✅ COMPLETED v0.0.3
             自研更简单)。AbilityData (Resource) 在 M0 阶段已实现 (139 行)。
             T112 将创建 13 个 ability_*.tres 挂到 unit_data。
 
-T111  Buff/Debuff 系统
+T111  Buff/Debuff 系统 ✅ COMPLETED v0.0.3
   Owner:    Lead Architect
   Inputs:   T110 + docs/06-combat-skills/README.md §6.4
-  Outputs:  scripts/buffs/buff_instance.gd  (运行时 instance, 持 buff_data 引用)
-            scripts/buffs/buff_manager.gd   (per-unit buff 集合 + tick 调度)
-            UnitBase 集成 (替换 _active_buffs 占位 Array)
-            EventBus signals: buff_applied/buff_removed/buff_stack_changed
+  Outputs:  ✅ scripts/buffs/buff_instance.gd (~190 行, RefCounted, weakref source/target,
+                refresh / add_stack / set_stacks / tick (duration + periodic firing) /
+                effective_primary/secondary recompute per diff_source_rule)
+            ✅ scripts/buffs/buff_manager.gd (~380 行, RefCounted, 完整 4 same × 4 diff
+                stack 规则解析 (REFRESH/IGNORE/REPLACE × ADDITIVE/MULTIPLICATIVE/TAKE_MAX/
+                STACK_INSTANCES), DOT/HOT 自动应用, hp_regen_per_sec 累积器,
+                dispel_all (filter: all/cleanse/purge), control flag query (stuns/silences
+                /roots/disarms/invuln/magic_immune/stealth), 聚合 stat multipliers
+                (move/attack speed mul, damage dealt/taken mul, armor flat sum, hp regen sum))
+            ✅ UnitBase 集成 (buffs: BuffManager 字段 + _ready 创建 + _tick_buffs 驱动,
+                替换 M0 占位 _active_buffs: Array)
+            ✅ scripts/buffs/buff_data.gd 修复 _to_string() BuffCategory.keys()[99] 越界 bug
+            ✅ EventBus signals: buff_applied(target, buff_id, duration) /
+                buff_removed(target, buff_id) / buff_stack_changed(target, buff_id, stacks) /
+                buff_tick(target, buff_id, tick_index) — 全部 emit 与既有 signature 对齐
+            ✅ 单元测试 45 个 (test_buff_instance.gd 19 + test_buff_manager.gd 26),
+                覆盖所有 stack 规则组合 + DOT/HOT 周期效果 + 过期清理 + 驱散过滤 +
+                控制 flag query + 聚合 multiplier
   Depends:  T110
-  Effort:   10-14 小时
+  Effort:   10-14 小时（实际 ~5 小时）
   Skills:   []
   Category: ultrabrain
   Notes:    BuffData (Resource) 在 M0 阶段已实现 (120 行)，含 same_source_rule /
             diff_source_rule / 11 类 control flag / dispel 标志。
+            T112 将创建 13 个 buff_*.tres 由 ability 引用 applies_buffs[]。
 
 T112  实现 Buff 类型 Resource (.tres)
   Owner:    Gameplay Designer

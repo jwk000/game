@@ -36,6 +36,14 @@ func take_damage(amount: int, source) -> void:
 		_alive = false
 
 
+# Used by BuffManager periodic-effect application (HOT).
+func heal(amount: int, _source = null) -> void:
+	if not _alive or amount <= 0:
+		return
+	var max_hp: int = data.max_hp if data != null else current_hp + amount
+	current_hp = min(max_hp, current_hp + amount)
+
+
 func kill() -> void:
 	_alive = false
 	current_hp = 0

@@ -40,8 +40,9 @@ var current_target: UnitBase = null
 ## When >= attack_interval, can fire an attack and reset.
 var _attack_cooldown: float = 0.0
 
-## Active buffs (BuffInstance dicts). M0 = empty; T111 implements full buff system.
-var _active_buffs: Array = []
+## Per-unit buff manager (T111). Holds active BuffInstance grouped by buff_id
+## and enforces stacking rules. Created in _ready().
+var buffs: BuffManager = null
 
 ## Per-unit ability registry (T110). Holds AbilityInstance for each ability_id
 ## defined in data.abilities[]. Populated in _ready() if data has abilities.
@@ -85,6 +86,9 @@ func _ready() -> void:
 	current_mp = data.max_mp
 	is_alive_flag = true
 
+	# T111: Per-unit buff manager (replaces M0 placeholder _active_buffs Array).
+	buffs = BuffManager.new(self)
+
 	# T110: Build per-unit ability registry from data.abilities[].
 	# Empty for units without abilities (e.g. squire, longbow).
 	abilities = AbilityRegistry.new(self)
@@ -119,6 +123,7 @@ func _physics_process(delta: float) -> void:
 	_tick_movement(scaled_delta)
 	_tick_regen(scaled_delta)
 	_tick_abilities(scaled_delta)
+	_tick_buffs(scaled_delta)
 
 
 # ─── Public API ──────────────────────────────────────────────────────────────
@@ -358,6 +363,14 @@ func _tick_abilities(delta: float) -> void:
 	if abilities == null or abilities.size() == 0:
 		return
 	abilities.tick(delta)
+
+
+# ─── Buff Tick (T111) ────────────────────────────────────────────────────────
+
+func _tick_buffs(delta: float) -> void:
+	if buffs == null or buffs.size() == 0:
+		return
+	buffs.tick(delta)
 
 
 # ─── Regen Tick ──────────────────────────────────────────────────────────────
