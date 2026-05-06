@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="UnitData" format=3 uid="uid://b5h1squire01"]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_unit_data"]
+
+[resource]
+script = ExtResource("1_unit_data")
+unit_id = &"h1_squire"
+display_name = "Squire"
+race = 1
+role = 0
+description = "Iron Pact's frontline melee. Cheap, tough, and reliable. The backbone of any Hold's army.
+
+Counter: Sorceresses (Magic vs Heavy = 200%)
+Synergy: Field Priest healing keeps them alive through extended fights."
+max_hp = 220
+max_mp = 0
+mp_regen_per_sec = 0.0
+base_damage = 18
+damage_variance = 0.10
+attack_interval = 1.5
+attack_range = 1
+attack_type = 0
+armor_type = 2
+armor_value = 4
+splash_radius = 0.0
+move_type = 0
+move_speed = 270
+turn_rate = 360.0
+collision_radius = 16.0
+sight_range = 5
+can_detect_invisible = false
+cost_gold = 60
+cost_wood = 15
+population_cost = 2
+build_time_sec = 18.0
+trained_at = &"barracks"
+abilities = []
+tags = PackedStringArray("humanoid", "infantry", "melee")
+is_hero = false
+is_summoned = false
+sprite_frames = null
+icon = null
+sfx_attack_path = ""
+sfx_death_path = ""

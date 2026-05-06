@@ -1,0 +1,379 @@
+extends CharacterBody2D
+class_name UnitBase
+##
+## UnitBase - Runtime instance of a unit on the battlefield.
+##
+## Combines:
+##   - UnitData (immutable template, the "type")
+##   - Runtime state: current_hp, current_mp, faction, target, alive flag
+##   - Movement (CharacterBody2D + simple seek)
+##   - Combat tick (auto-attack nearest enemy in range)
+##   - Placeholder visuals (ColorRect tinted by faction)
+##
+## M0 scope: minimum viable to get 2 units fighting in T014.
+## M1 scope: real pathfinding (T100), proper attack types (T101), abilities, buffs.
+##
+## Usage:
+##   var unit := UnitBase.spawn(unit_data, faction, world_pos, parent)
+##   unit.set_target(other_unit)
+##
+## Reference: docs/06-combat-skills/README.md §6.2 unit AI behavior
+
+# ─── Configuration (set on spawn) ────────────────────────────────────────────
+
+## The static template. Read-only at runtime.
+@export var data: UnitData = null
+
+## Which side is this unit on. Determines who it'll auto-target.
+@export var faction: GameEnums.Faction = GameEnums.Faction.NEUTRAL
+
+# ─── Runtime State ───────────────────────────────────────────────────────────
+
+var current_hp: int = 0
+var current_mp: int = 0
+var is_alive_flag: bool = true
+
+## Current attack target (another UnitBase). Null = no target.
+var current_target: UnitBase = null
+
+## Time accumulator for next attack swing (in seconds).
+## When >= attack_interval, can fire an attack and reset.
+var _attack_cooldown: float = 0.0
+
+## Active buffs (BuffInstance dicts). M0 = empty; T111 implements full buff system.
+var _active_buffs: Array = []
+
+# ─── Local Signals (in addition to EventBus) ─────────────────────────────────
+
+signal hp_changed(current: int, maximum: int)
+signal died(killer: UnitBase)
+signal target_changed(new_target: UnitBase)
+
+# ─── Visual Children (created on spawn) ──────────────────────────────────────
+
+var _visual: ColorRect = null
+var _hp_bar: ColorRect = null
+var _hp_bar_bg: ColorRect = null
+var _label: Label = null
+
+
+# ─── Lifecycle ───────────────────────────────────────────────────────────────
+
+func _ready() -> void:
+	if data == null:
+		push_error("[UnitBase] No UnitData assigned. Cannot initialize.")
+		queue_free()
+		return
+
+	# Hydrate runtime state from template.
+	current_hp = data.max_hp
+	current_mp = data.max_mp
+	is_alive_flag = true
+
+	# Configure CharacterBody2D collision shape.
+	_ensure_collision_shape()
+
+	# Build placeholder visuals (24x24 colored rect + HP bar above).
+	_ensure_visuals()
+
+	# Set physics layer based on faction (per project.godot layer_names).
+	_apply_collision_layer()
+
+	# Notify EventBus.
+	EventBus.unit_spawned.emit(self)
+
+
+func _physics_process(delta: float) -> void:
+	if not is_alive_flag:
+		return
+	if TimeManager != null and TimeManager.is_paused():
+		return
+
+	# Apply time-scale multiplier (1x/2x/4x speed via TimeManager).
+	var scale: float = 1.0
+	if TimeManager != null and TimeManager.has_method("get_speed"):
+		scale = TimeManager.get_speed()
+	var scaled_delta: float = delta * scale
+
+	_tick_combat(scaled_delta)
+	_tick_movement(scaled_delta)
+	_tick_regen(scaled_delta)
+
+
+# ─── Public API ──────────────────────────────────────────────────────────────
+
+## Static factory: spawn a unit with given data, faction, position, and parent node.
+## Returns the spawned UnitBase or null on error.
+static func spawn(
+	unit_data: UnitData,
+	unit_faction: GameEnums.Faction,
+	world_pos: Vector2,
+	parent: Node,
+) -> UnitBase:
+	if unit_data == null:
+		push_error("[UnitBase.spawn] unit_data is null")
+		return null
+	if parent == null:
+		push_error("[UnitBase.spawn] parent is null")
+		return null
+
+	var unit: UnitBase = UnitBase.new()
+	unit.data = unit_data
+	unit.faction = unit_faction
+	unit.global_position = world_pos
+	parent.add_child(unit)
+	return unit
+
+
+## Apply damage to this unit. Caller is responsible for damage-type math
+## (use UnitData.compute_damage_to() for the typed/armored amount).
+func take_damage(amount: int, source: UnitBase = null) -> void:
+	if not is_alive_flag:
+		return
+	if amount <= 0:
+		return
+
+	current_hp = maxi(0, current_hp - amount)
+	hp_changed.emit(current_hp, data.max_hp)
+	EventBus.unit_damaged.emit(self, amount, source)
+	_update_hp_bar()
+
+	if current_hp == 0:
+		_die(source)
+
+
+## Heal this unit (capped at max_hp).
+func heal(amount: int, source: UnitBase = null) -> void:
+	if not is_alive_flag:
+		return
+	if amount <= 0:
+		return
+
+	var actual: int = mini(amount, data.max_hp - current_hp)
+	if actual == 0:
+		return
+
+	current_hp += actual
+	hp_changed.emit(current_hp, data.max_hp)
+	EventBus.unit_healed.emit(self, actual, source)
+	_update_hp_bar()
+
+
+## Set the target for auto-attack. Pass null to clear.
+func set_target(target: UnitBase) -> void:
+	if current_target == target:
+		return
+	current_target = target
+	target_changed.emit(target)
+
+
+func is_alive() -> bool:
+	return is_alive_flag
+
+
+func is_enemy_of(other: UnitBase) -> bool:
+	if other == null or not other.is_alive():
+		return false
+	if faction == GameEnums.Faction.NEUTRAL or other.faction == GameEnums.Faction.NEUTRAL:
+		return false
+	return faction != other.faction
+
+
+## Distance to another unit in pixels.
+func distance_to_unit(other: UnitBase) -> float:
+	if other == null:
+		return INF
+	return global_position.distance_to(other.global_position)
+
+
+# ─── Combat Tick ─────────────────────────────────────────────────────────────
+
+func _tick_combat(delta: float) -> void:
+	if data == null:
+		return
+
+	# Drop dead targets immediately.
+	if current_target != null and not current_target.is_alive():
+		set_target(null)
+
+	# Tick attack cooldown.
+	if _attack_cooldown > 0.0:
+		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
+
+	# If we have a live target and it's in range, attack.
+	if current_target != null and _is_target_in_range(current_target):
+		if _attack_cooldown <= 0.0:
+			_perform_attack(current_target)
+			_attack_cooldown = data.attack_interval
+
+
+func _is_target_in_range(target: UnitBase) -> bool:
+	# Convert range from "tiles" to "pixels". 1 tile = 32 px placeholder; tune later.
+	var range_px: float = float(data.attack_range) * 32.0 + data.collision_radius + target.data.collision_radius
+	return distance_to_unit(target) <= range_px
+
+
+func _perform_attack(target: UnitBase) -> void:
+	# Compute typed damage using UnitData helper.
+	var dmg: int = data.compute_damage_to(target.data.armor_type, target.data.armor_value)
+	target.take_damage(dmg, self)
+
+	# M0: instant hit. M1 will add projectile travel time + miss chance.
+
+
+# ─── Movement Tick ───────────────────────────────────────────────────────────
+
+func _tick_movement(delta: float) -> void:
+	if data == null:
+		return
+
+	# M0 placeholder seek behavior: move toward target if out of range.
+	if current_target == null or not current_target.is_alive():
+		velocity = Vector2.ZERO
+		move_and_slide()
+		return
+
+	if _is_target_in_range(current_target):
+		# In range — stop and attack.
+		velocity = Vector2.ZERO
+		move_and_slide()
+		return
+
+	# Seek toward target.
+	var dir: Vector2 = (current_target.global_position - global_position).normalized()
+	velocity = dir * float(data.move_speed)
+	move_and_slide()
+
+
+# ─── Regen Tick ──────────────────────────────────────────────────────────────
+
+func _tick_regen(delta: float) -> void:
+	# MP regen (HP regen comes from buffs only per GDD).
+	if data == null or data.max_mp == 0 or current_mp >= data.max_mp:
+		return
+	if data.mp_regen_per_sec <= 0.0:
+		return
+
+	# Accumulate fractional MP. M0: simple int truncation per tick.
+	var regen: float = data.mp_regen_per_sec * delta
+	if regen >= 1.0:
+		current_mp = mini(data.max_mp, current_mp + int(regen))
+
+
+# ─── Death ───────────────────────────────────────────────────────────────────
+
+func _die(killer: UnitBase) -> void:
+	if not is_alive_flag:
+		return
+	is_alive_flag = false
+	velocity = Vector2.ZERO
+
+	died.emit(killer)
+	EventBus.unit_died.emit(self, killer)
+
+	# M0: visual fade + queue_free after 1s. M1 will add corpse mechanic.
+	_play_death_visual()
+
+
+# ─── Visuals (placeholder) ───────────────────────────────────────────────────
+
+func _ensure_collision_shape() -> void:
+	# Add a CollisionShape2D if not already configured.
+	for child in get_children():
+		if child is CollisionShape2D:
+			return
+	var col: CollisionShape2D = CollisionShape2D.new()
+	var shape: CircleShape2D = CircleShape2D.new()
+	shape.radius = data.collision_radius
+	col.shape = shape
+	add_child(col)
+
+
+func _ensure_visuals() -> void:
+	# Body sprite (placeholder ColorRect).
+	_visual = ColorRect.new()
+	_visual.size = Vector2(data.collision_radius * 2.0, data.collision_radius * 2.0)
+	_visual.position = -_visual.size / 2.0
+	_visual.color = _faction_color()
+	add_child(_visual)
+
+	# HP bar background.
+	_hp_bar_bg = ColorRect.new()
+	_hp_bar_bg.size = Vector2(data.collision_radius * 2.0, 4.0)
+	_hp_bar_bg.position = Vector2(-data.collision_radius, -data.collision_radius - 10.0)
+	_hp_bar_bg.color = Color(0.1, 0.1, 0.1, 0.85)
+	add_child(_hp_bar_bg)
+
+	# HP bar fill.
+	_hp_bar = ColorRect.new()
+	_hp_bar.size = Vector2(data.collision_radius * 2.0, 4.0)
+	_hp_bar.position = Vector2(-data.collision_radius, -data.collision_radius - 10.0)
+	_hp_bar.color = Color(0.2, 0.85, 0.2, 1.0)
+	add_child(_hp_bar)
+
+	# Unit ID label (debug).
+	_label = Label.new()
+	_label.text = data.display_name
+	_label.position = Vector2(-data.collision_radius, -data.collision_radius - 28.0)
+	_label.add_theme_font_size_override("font_size", 11)
+	_label.add_theme_color_override("font_color", Color.WHITE)
+	_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_label.add_theme_constant_override("outline_size", 2)
+	add_child(_label)
+
+
+func _update_hp_bar() -> void:
+	if _hp_bar == null or data == null:
+		return
+	var pct: float = clampf(float(current_hp) / float(data.max_hp), 0.0, 1.0)
+	_hp_bar.size.x = data.collision_radius * 2.0 * pct
+	# Color: green > yellow > red as HP drops.
+	if pct > 0.5:
+		_hp_bar.color = Color(0.2, 0.85, 0.2, 1.0)
+	elif pct > 0.25:
+		_hp_bar.color = Color(0.95, 0.75, 0.10, 1.0)
+	else:
+		_hp_bar.color = Color(0.95, 0.20, 0.20, 1.0)
+
+
+func _play_death_visual() -> void:
+	# Fade out and remove. M1 will swap for proper death animation.
+	var tween: Tween = create_tween()
+	tween.tween_property(self, "modulate:a", 0.0, 0.6)
+	tween.tween_callback(queue_free)
+
+
+func _faction_color() -> Color:
+	match faction:
+		GameEnums.Faction.FRIENDLY: return Color(0.30, 0.55, 0.95, 1.0)  # Blue
+		GameEnums.Faction.ENEMY:    return Color(0.95, 0.30, 0.30, 1.0)  # Red
+		_: return Color(0.6, 0.6, 0.6, 1.0)                                # Gray
+
+
+func _apply_collision_layer() -> void:
+	# Per project.godot: 2=UnitFriendly, 3=UnitEnemy, 4=UnitNeutral
+	# Bitmasks are 1-indexed in code (bit 1 = layer 1).
+	collision_layer = 0
+	collision_mask = 0
+	match faction:
+		GameEnums.Faction.FRIENDLY:
+			set_collision_layer_value(2, true)
+			set_collision_mask_value(3, true)   # See enemies
+			set_collision_mask_value(4, true)   # See neutrals
+			set_collision_mask_value(1, true)   # Terrain
+		GameEnums.Faction.ENEMY:
+			set_collision_layer_value(3, true)
+			set_collision_mask_value(2, true)
+			set_collision_mask_value(4, true)
+			set_collision_mask_value(1, true)
+		_:
+			set_collision_layer_value(4, true)
+			set_collision_mask_value(2, true)
+			set_collision_mask_value(3, true)
+			set_collision_mask_value(1, true)
+
+
+func _to_string() -> String:
+	var hp_str: String = "DEAD" if not is_alive_flag else "%d/%d" % [current_hp, data.max_hp if data != null else 0]
+	var name_str: String = data.display_name if data != null else "?"
+	return "[Unit %s hp=%s f=%s]" % [name_str, hp_str, GameEnums.Faction.keys()[faction]]

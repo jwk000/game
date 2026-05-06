@@ -21,9 +21,10 @@ func _ready() -> void:
 
 
 func _on_start_pressed() -> void:
-	# M0: just print, no scene transition yet (T020 will add this)
-	print("[MainMenu] Start pressed - battle scene not yet wired (T020).")
+	# T020: transition to combat demo.
+	print("[MainMenu] Start pressed - loading BattleScene...")
 	GameState.reset_for_new_game()
+	get_tree().change_scene_to_file("res://scenes/battle/battle_scene.tscn")
 
 
 func _on_quit_pressed() -> void:

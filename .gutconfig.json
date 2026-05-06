@@ -1,0 +1,16 @@
+{
+	"dirs": [
+		"res://tests/unit",
+		"res://tests/integration"
+	],
+	"include_subdirs": true,
+	"prefix": "test_",
+	"suffix": ".gd",
+	"log_level": 1,
+	"should_exit": true,
+	"should_exit_on_success": true,
+	"hide_orphans": true,
+	"opacity": 100,
+	"compact_mode": false,
+	"font_size": 16
+}

@@ -14,6 +14,31 @@
 
 ---
 
+## 进度追踪 / Progress Tracker
+
+> Last updated: 2026-05-06
+
+### M0 状态：8/9 完成（仅 T021 阻塞于 Android SDK）
+
+| Task | 状态 | 说明 |
+|---|---|---|
+| T001 项目骨架 | ✅ | Godot 4.6 / 5 autoloads / 4 audio buses / 8 物理层 |
+| T002 目录结构 | ✅ | 16 顶层目录 + 9 子 README |
+| T003 Git 初始化 | ✅ | 本地 git + LFS（PNG/OGG 等大文件） |
+| T004 CI/CD | ⏸️ 取消 | 用户决策"暂不创建远端" |
+| T005 插件安装 | ✅ | GUT 9.6.0 / Beehave 2.9.3 / Dialogue Manager 3.10.1 |
+| T010 EventBus | ✅ | 51 signals 全模块通信 |
+| T011 GameState | ✅ | 资源/单位/科技/英雄/存档全接口占位 |
+| T012 数据框架 | ✅ | 6 Resource 子类 + GameEnums + 4×4 伤害矩阵 |
+| T013 UnitBase | ✅ | CharacterBody2D + HP bar + 自动战斗 + 派系着色 |
+| T014 BattleScene | ✅ | 3v3 自动战斗 + HUD + 胜负判定 + 重启 |
+| T020 端到端 Demo | ✅ | MainMenu → BattleScene → Result → Menu 闭环 |
+| T021 真机测试 | 🚫 | 阻塞：等 Android SDK 安装 |
+
+**测试覆盖**：16 GUT 单元测试通过（damage matrix / armor reduction / .tres 加载 / DPS / validation / 集成伤害计算）。
+
+---
+
 ## 1. 任务包格式（统一模板）
 
 ```

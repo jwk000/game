@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="UnitData" format=3 uid="uid://b5h2longbow01"]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_unit_data"]
+
+[resource]
+script = ExtResource("1_unit_data")
+unit_id = &"h2_longbow"
+display_name = "Longbow Archer"
+race = 1
+role = 1
+description = "Iron Pact's ranged backbone. Devastating against light-armored fliers and casters.
+
+Counter: Squires (Normal vs Medium = 150%)
+Synergy: Field Priest support and Squire frontline."
+max_hp = 130
+max_mp = 0
+mp_regen_per_sec = 0.0
+base_damage = 21
+damage_variance = 0.10
+attack_interval = 1.5
+attack_range = 6
+attack_type = 1
+armor_type = 1
+armor_value = 0
+splash_radius = 0.0
+move_type = 0
+move_speed = 270
+turn_rate = 360.0
+collision_radius = 14.0
+sight_range = 6
+can_detect_invisible = false
+cost_gold = 80
+cost_wood = 30
+population_cost = 2
+build_time_sec = 22.0
+trained_at = &"barracks"
+abilities = []
+tags = PackedStringArray("humanoid", "archer", "ranged")
+is_hero = false
+is_summoned = false
+sprite_frames = null
+icon = null
+sfx_attack_path = ""
+sfx_death_path = ""

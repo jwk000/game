@@ -1,0 +1,257 @@
+extends Node2D
+class_name BattleScene
+##
+## BattleScene - The runtime battle orchestrator.
+##
+## M0 scope (T014):
+##   - Spawn 3 Friendlies (left) vs 3 Enemies (right)
+##   - Each unit auto-picks nearest enemy
+##   - Detect victory: all enemies dead OR all friendlies dead
+##   - HUD: live count of each side + result overlay
+##   - Input: ESC = back to menu, R = restart, SPACE = pause/resume
+##
+## M1 scope (T100+): real pathfinding, ability bar, formation control, etc.
+##
+## Reference: docs/06-combat-skills/README.md §6.1, §6.5
+
+# ─── Spawn Configuration ─────────────────────────────────────────────────────
+
+const SQUIRE_PATH := "res://resources/units/human/h1_squire.tres"
+const LONGBOW_PATH := "res://resources/units/human/h2_longbow.tres"
+
+## Friendly squad: list of dicts {data_path, position}.
+@export var friendly_squad: Array[Dictionary] = [
+	{"data_path": SQUIRE_PATH,  "offset": Vector2(0, -80)},
+	{"data_path": SQUIRE_PATH,  "offset": Vector2(0,   0)},
+	{"data_path": LONGBOW_PATH, "offset": Vector2(-60, 80)},
+]
+
+@export var enemy_squad: Array[Dictionary] = [
+	{"data_path": SQUIRE_PATH,  "offset": Vector2(0, -80)},
+	{"data_path": SQUIRE_PATH,  "offset": Vector2(0,   0)},
+	{"data_path": LONGBOW_PATH, "offset": Vector2(60,  80)},
+]
+
+## Friendly spawn anchor (left side).
+@export var friendly_anchor: Vector2 = Vector2(-300, 0)
+## Enemy spawn anchor (right side).
+@export var enemy_anchor: Vector2 = Vector2(300, 0)
+
+# ─── State ───────────────────────────────────────────────────────────────────
+
+var _friendly_units: Array[UnitBase] = []
+var _enemy_units: Array[UnitBase] = []
+var _battle_id: String = ""
+var _battle_active: bool = false
+var _result: String = ""  # "victory" / "defeat" / ""
+
+# ─── Scene Children ──────────────────────────────────────────────────────────
+
+@onready var _battlefield: Node2D = $Battlefield
+@onready var _camera: Camera2D = $Camera2D
+@onready var _hud: CanvasLayer = $HUD
+@onready var _friendly_count_label: Label = $HUD/TopBar/HBox/FriendlyCount
+@onready var _enemy_count_label: Label = $HUD/TopBar/HBox/EnemyCount
+@onready var _status_label: Label = $HUD/TopBar/HBox/StatusLabel
+@onready var _result_overlay: ColorRect = $HUD/ResultOverlay
+@onready var _result_label: Label = $HUD/ResultOverlay/VBox/ResultText
+@onready var _result_back_button: Button = $HUD/ResultOverlay/VBox/BackButton
+@onready var _result_restart_button: Button = $HUD/ResultOverlay/VBox/RestartButton
+
+
+# ─── Lifecycle ───────────────────────────────────────────────────────────────
+
+func _ready() -> void:
+	_battle_id = "battle_%d" % Time.get_ticks_msec()
+
+	# Hide result overlay initially.
+	_result_overlay.visible = false
+
+	# Wire result buttons.
+	_result_back_button.pressed.connect(_on_back_to_menu_pressed)
+	_result_restart_button.pressed.connect(_on_restart_pressed)
+
+	# Listen to EventBus for unit deaths.
+	EventBus.unit_died.connect(_on_unit_died)
+
+	# Kick off the fight.
+	_start_battle()
+
+
+func _exit_tree() -> void:
+	# Defensive disconnect (in case ResetScene didn't run cleanly).
+	if EventBus.unit_died.is_connected(_on_unit_died):
+		EventBus.unit_died.disconnect(_on_unit_died)
+
+
+func _input(event: InputEvent) -> void:
+	if not _battle_active:
+		return
+	if event.is_action_pressed("ui_cancel"):
+		_on_back_to_menu_pressed()
+
+
+# ─── Battle Setup ────────────────────────────────────────────────────────────
+
+func _start_battle() -> void:
+	_friendly_units.clear()
+	_enemy_units.clear()
+	_result = ""
+	_battle_active = true
+
+	# Spawn friendlies.
+	for entry in friendly_squad:
+		var unit: UnitBase = _spawn_one(
+			entry["data_path"],
+			GameEnums.Faction.FRIENDLY,
+			friendly_anchor + entry["offset"],
+		)
+		if unit != null:
+			_friendly_units.append(unit)
+
+	# Spawn enemies.
+	for entry in enemy_squad:
+		var unit: UnitBase = _spawn_one(
+			entry["data_path"],
+			GameEnums.Faction.ENEMY,
+			enemy_anchor + entry["offset"],
+		)
+		if unit != null:
+			_enemy_units.append(unit)
+
+	# After all units exist, assign initial targets.
+	_assign_initial_targets()
+
+	# Notify EventBus & HUD.
+	EventBus.battle_started.emit(_battle_id)
+	_update_hud()
+	print("[BattleScene] Battle started: %d friendlies vs %d enemies" % [
+		_friendly_units.size(), _enemy_units.size(),
+	])
+
+
+func _spawn_one(data_path: String, faction: GameEnums.Faction, pos: Vector2) -> UnitBase:
+	var unit_data: UnitData = load(data_path) as UnitData
+	if unit_data == null:
+		push_error("[BattleScene] Failed to load %s" % data_path)
+		return null
+	return UnitBase.spawn(unit_data, faction, pos, _battlefield)
+
+
+## Each unit picks its nearest live enemy as target (M0 simple targeting).
+func _assign_initial_targets() -> void:
+	# Live (instance-valid + alive) candidate snapshots.
+	var live_friends: Array[UnitBase] = _live_only(_friendly_units)
+	var live_enemies: Array[UnitBase] = _live_only(_enemy_units)
+	for unit in live_friends:
+		_pick_nearest_target(unit, live_enemies)
+	for unit in live_enemies:
+		_pick_nearest_target(unit, live_friends)
+
+
+## Filter out null and previously-freed entries.
+## Godot 4: queue_free() schedules destruction; refs in arrays linger until cleaned.
+func _live_only(units: Array[UnitBase]) -> Array[UnitBase]:
+	var out: Array[UnitBase] = []
+	for u in units:
+		if u != null and is_instance_valid(u) and u.is_alive():
+			out.append(u)
+	return out
+
+
+func _pick_nearest_target(unit: UnitBase, candidates: Array[UnitBase]) -> void:
+	if unit == null or not is_instance_valid(unit) or not unit.is_alive():
+		return
+	var best: UnitBase = null
+	var best_dist: float = INF
+	for c in candidates:
+		if c == null or not is_instance_valid(c) or not c.is_alive():
+			continue
+		var d: float = unit.distance_to_unit(c)
+		if d < best_dist:
+			best = c
+			best_dist = d
+	unit.set_target(best)
+
+
+# ─── Death Handling ──────────────────────────────────────────────────────────
+
+func _on_unit_died(unit: Node, _killer: Node) -> void:
+	if not _battle_active:
+		return
+	if unit not in _friendly_units and unit not in _enemy_units:
+		return  # Not our unit.
+
+	print("[BattleScene] Unit died: %s" % unit)
+	_update_hud()
+
+	# Re-target survivors.
+	_assign_initial_targets()
+
+	# Check victory/defeat.
+	if _count_alive(_enemy_units) == 0:
+		_finish_battle("victory")
+	elif _count_alive(_friendly_units) == 0:
+		_finish_battle("defeat")
+
+
+func _count_alive(units: Array[UnitBase]) -> int:
+	var n: int = 0
+	for u in units:
+		if u != null and is_instance_valid(u) and u.is_alive():
+			n += 1
+	return n
+
+
+func _finish_battle(result: String) -> void:
+	if not _battle_active:
+		return
+	_battle_active = false
+	_result = result
+
+	var stats := {
+		"friendly_alive": _count_alive(_friendly_units),
+		"enemy_alive": _count_alive(_enemy_units),
+		"battle_id": _battle_id,
+	}
+	EventBus.battle_ended.emit(_battle_id, result, stats)
+
+	print("[BattleScene] Battle ended: %s | %s" % [result, stats])
+
+	# Show result overlay.
+	_show_result_overlay(result)
+
+
+# ─── HUD ─────────────────────────────────────────────────────────────────────
+
+func _update_hud() -> void:
+	var f_alive: int = _count_alive(_friendly_units)
+	var e_alive: int = _count_alive(_enemy_units)
+	_friendly_count_label.text = "🟦 %d/%d" % [f_alive, _friendly_units.size()]
+	_enemy_count_label.text = "🟥 %d/%d" % [e_alive, _enemy_units.size()]
+	if _battle_active:
+		_status_label.text = "FIGHTING"
+		_status_label.modulate = Color(0.95, 0.85, 0.10)
+	else:
+		_status_label.text = _result.to_upper()
+		_status_label.modulate = Color(0.20, 0.85, 0.30) if _result == "victory" else Color(0.95, 0.30, 0.30)
+
+
+func _show_result_overlay(result: String) -> void:
+	_result_overlay.visible = true
+	if result == "victory":
+		_result_label.text = "VICTORY!"
+		_result_label.modulate = Color(0.30, 0.85, 0.30)
+	else:
+		_result_label.text = "DEFEAT"
+		_result_label.modulate = Color(0.95, 0.30, 0.30)
+
+
+# ─── UI Callbacks ────────────────────────────────────────────────────────────
+
+func _on_back_to_menu_pressed() -> void:
+	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")
+
+
+func _on_restart_pressed() -> void:
+	get_tree().reload_current_scene()
