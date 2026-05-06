@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="UnitData" format=3 uid="uid://b5h4sorc01"]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_unit_data"]
+
+[resource]
+script = ExtResource("1_unit_data")
+unit_id = &"h4_sorceress"
+display_name = "Sorceress"
+race = 1
+role = 3
+description = "Iron Pact magus specializing in slow and arcane bolts. Devastating against heavily armored foes.
+
+Counter: Squires (Magic vs Heavy = 200%)
+Counter: Longbows (Piercing vs Light = 200%)"
+max_hp = 100
+max_mp = 250
+mp_regen_per_sec = 1.5
+base_damage = 24
+damage_variance = 0.10
+attack_interval = 1.5
+attack_range = 5
+attack_type = 2
+armor_type = 0
+armor_value = 0
+splash_radius = 0.0
+move_type = 0
+move_speed = 270
+turn_rate = 360.0
+collision_radius = 14.0
+sight_range = 6
+can_detect_invisible = false
+cost_gold = 120
+cost_wood = 40
+population_cost = 2
+build_time_sec = 26.0
+trained_at = &"sanctuary"
+abilities = []
+tags = PackedStringArray("humanoid", "caster", "ranged", "magic")
+is_hero = false
+is_summoned = false
+sprite_frames = null
+icon = null
+sfx_attack_path = ""
+sfx_death_path = ""

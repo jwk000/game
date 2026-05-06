@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="UnitData" format=3 uid="uid://cnnetwkotdtvs"]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_unit_data"]
+
+[resource]
+script = ExtResource("1_unit_data")
+unit_id = &"h6_catapult"
+display_name = "Catapult"
+race = 1
+role = 7
+description = "Iron Pact siege engine. Demolishes buildings and Fortified armor; weak to fast melee.
+
+Counter to: Buildings (Siege vs Fortified = 150%)
+Vulnerable: Cavalry rushes — escort with Knights and Squires."
+max_hp = 200
+max_mp = 0
+mp_regen_per_sec = 0.0
+base_damage = 150
+damage_variance = 0.15
+attack_interval = 3.0
+attack_range = 8
+attack_type = 3
+armor_type = 1
+armor_value = 0
+splash_radius = 1.5
+move_type = 0
+move_speed = 200
+turn_rate = 180.0
+collision_radius = 22.0
+sight_range = 5
+can_detect_invisible = false
+cost_gold = 220
+cost_wood = 120
+population_cost = 4
+build_time_sec = 50.0
+trained_at = &"workshop"
+abilities = []
+tags = PackedStringArray("siege", "mechanical", "ranged", "splash")
+is_hero = false
+is_summoned = false
+sprite_frames = null
+icon = null
+sfx_attack_path = ""
+sfx_death_path = ""

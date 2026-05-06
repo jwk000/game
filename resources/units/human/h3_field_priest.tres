@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="UnitData" format=3 uid="uid://b5h3priest01"]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_unit_data"]
+
+[resource]
+script = ExtResource("1_unit_data")
+unit_id = &"h3_field_priest"
+display_name = "Field Priest"
+race = 1
+role = 2
+description = "Iron Pact's frontline healer. Channels divine light to mend wounds and smite the unholy.
+
+Counter: Sorceresses (no armor, fragile)
+Synergy: Squires + Knights — keeps the front line standing through extended fights."
+max_hp = 110
+max_mp = 200
+mp_regen_per_sec = 1.0
+base_damage = 12
+damage_variance = 0.10
+attack_interval = 1.5
+attack_range = 4
+attack_type = 2
+armor_type = 0
+armor_value = 0
+splash_radius = 0.0
+move_type = 0
+move_speed = 270
+turn_rate = 360.0
+collision_radius = 14.0
+sight_range = 6
+can_detect_invisible = false
+cost_gold = 100
+cost_wood = 50
+population_cost = 2
+build_time_sec = 24.0
+trained_at = &"sanctuary"
+abilities = []
+tags = PackedStringArray("humanoid", "caster", "healer", "support")
+is_hero = false
+is_summoned = false
+sprite_frames = null
+icon = null
+sfx_attack_path = ""
+sfx_death_path = ""

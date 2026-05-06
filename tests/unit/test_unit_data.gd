@@ -60,27 +60,123 @@ func test_armor_15_gives_47_4_pct_reduction() -> void:
 
 # ─── UnitData .tres Loading ──────────────────────────────────────────────────
 
-func test_squire_tres_loads_with_correct_stats() -> void:
-	var squire: UnitData = load("res://resources/units/human/h1_squire.tres") as UnitData
-	assert_not_null(squire, "Squire .tres should load")
-	assert_eq(squire.unit_id, &"h1_squire")
-	assert_eq(squire.race, GameEnums.Race.HUMAN)
-	assert_eq(squire.max_hp, 220)
-	assert_eq(squire.armor_type, GameEnums.ArmorType.HEAVY)
-	assert_eq(squire.armor_value, 4)
-	assert_eq(squire.attack_type, GameEnums.AttackType.NORMAL)
-	assert_eq(squire.attack_range, 1)
-	assert_eq(squire.population_cost, 2)
+# Canonical roster from GDD §3.4. Each row encodes the contract that .tres files
+# must honour. If you change a number here without updating the GDD, you've broken
+# the design contract.
+const HUMAN_ROSTER: Array = [
+	# {id, path, hp, dps, armor_type, armor_value, attack_type, range, pop, gold, wood, role}
+	{
+		"id": &"h1_squire", "path": "res://resources/units/human/h1_squire.tres",
+		"hp": 220, "dps": 12.0, "armor_type": GameEnums.ArmorType.HEAVY, "armor": 4,
+		"attack_type": GameEnums.AttackType.NORMAL, "range": 1, "pop": 2,
+		"gold": 60, "wood": 15, "role": GameEnums.UnitRole.MAIN_MELEE,
+		"move_type": GameEnums.MoveType.GROUND,
+	},
+	{
+		"id": &"h2_longbow", "path": "res://resources/units/human/h2_longbow.tres",
+		"hp": 130, "dps": 14.0, "armor_type": GameEnums.ArmorType.MEDIUM, "armor": 0,
+		"attack_type": GameEnums.AttackType.PIERCING, "range": 6, "pop": 2,
+		"gold": 80, "wood": 30, "role": GameEnums.UnitRole.MAIN_RANGED,
+		"move_type": GameEnums.MoveType.GROUND,
+	},
+	{
+		"id": &"h3_field_priest", "path": "res://resources/units/human/h3_field_priest.tres",
+		"hp": 110, "dps": 8.0, "armor_type": GameEnums.ArmorType.LIGHT, "armor": 0,
+		"attack_type": GameEnums.AttackType.MAGIC, "range": 4, "pop": 2,
+		"gold": 100, "wood": 50, "role": GameEnums.UnitRole.SUPPORT_HEAL,
+		"move_type": GameEnums.MoveType.GROUND,
+	},
+	{
+		"id": &"h4_sorceress", "path": "res://resources/units/human/h4_sorceress.tres",
+		"hp": 100, "dps": 16.0, "armor_type": GameEnums.ArmorType.LIGHT, "armor": 0,
+		"attack_type": GameEnums.AttackType.MAGIC, "range": 5, "pop": 2,
+		"gold": 120, "wood": 40, "role": GameEnums.UnitRole.SUPPORT_CASTER,
+		"move_type": GameEnums.MoveType.GROUND,
+	},
+	{
+		"id": &"h5_silver_knight", "path": "res://resources/units/human/h5_silver_knight.tres",
+		"hp": 360, "dps": 22.0, "armor_type": GameEnums.ArmorType.HEAVY, "armor": 6,
+		"attack_type": GameEnums.AttackType.NORMAL, "range": 1, "pop": 4,
+		"gold": 200, "wood": 60, "role": GameEnums.UnitRole.ELITE_HEAVY,
+		"move_type": GameEnums.MoveType.GROUND,
+	},
+	{
+		"id": &"h6_catapult", "path": "res://resources/units/human/h6_catapult.tres",
+		"hp": 200, "dps": 50.0, "armor_type": GameEnums.ArmorType.MEDIUM, "armor": 0,
+		"attack_type": GameEnums.AttackType.SIEGE, "range": 8, "pop": 4,
+		"gold": 220, "wood": 120, "role": GameEnums.UnitRole.SIEGE,
+		"move_type": GameEnums.MoveType.GROUND,
+	},
+	{
+		"id": &"h7_gryphon_rider", "path": "res://resources/units/human/h7_gryphon_rider.tres",
+		"hp": 240, "dps": 18.0, "armor_type": GameEnums.ArmorType.HEAVY, "armor": 2,
+		"attack_type": GameEnums.AttackType.MAGIC, "range": 4, "pop": 4,
+		"gold": 250, "wood": 150, "role": GameEnums.UnitRole.FLYER,
+		"move_type": GameEnums.MoveType.FLYING,
+	},
+	{
+		"id": &"h8_crusader_captain", "path": "res://resources/units/human/h8_crusader_captain.tres",
+		"hp": 500, "dps": 28.0, "armor_type": GameEnums.ArmorType.HEAVY, "armor": 8,
+		"attack_type": GameEnums.AttackType.NORMAL, "range": 1, "pop": 6,
+		"gold": 400, "wood": 200, "role": GameEnums.UnitRole.ULTIMATE,
+		"move_type": GameEnums.MoveType.GROUND,
+	},
+]
 
 
-func test_longbow_tres_loads_with_correct_stats() -> void:
-	var bow: UnitData = load("res://resources/units/human/h2_longbow.tres") as UnitData
-	assert_not_null(bow, "Longbow .tres should load")
-	assert_eq(bow.unit_id, &"h2_longbow")
-	assert_eq(bow.race, GameEnums.Race.HUMAN)
-	assert_eq(bow.max_hp, 130)
-	assert_eq(bow.attack_type, GameEnums.AttackType.PIERCING)
-	assert_eq(bow.attack_range, 6)
+func test_all_human_units_load() -> void:
+	# Defensive: every .tres must load. If this fails, ResourceLoader broke or
+	# the file is missing/typo'd.
+	for spec in HUMAN_ROSTER:
+		var u: UnitData = load(spec["path"]) as UnitData
+		assert_not_null(u, "Failed to load: %s" % spec["path"])
+		assert_eq(u.unit_id, spec["id"], "unit_id mismatch in %s" % spec["path"])
+
+
+func test_all_human_units_match_gdd_stats() -> void:
+	# Every documented stat must match GDD §3.4. If the GDD changes, update
+	# HUMAN_ROSTER above first, then update the .tres file.
+	for spec in HUMAN_ROSTER:
+		var u: UnitData = load(spec["path"]) as UnitData
+		var tag: String = String(spec["id"])
+		assert_eq(u.race, GameEnums.Race.HUMAN, "%s race" % tag)
+		assert_eq(u.max_hp, spec["hp"], "%s max_hp" % tag)
+		assert_eq(u.armor_type, spec["armor_type"], "%s armor_type" % tag)
+		assert_eq(u.armor_value, spec["armor"], "%s armor_value" % tag)
+		assert_eq(u.attack_type, spec["attack_type"], "%s attack_type" % tag)
+		assert_eq(u.attack_range, spec["range"], "%s attack_range" % tag)
+		assert_eq(u.population_cost, spec["pop"], "%s pop" % tag)
+		assert_eq(u.cost_gold, spec["gold"], "%s gold" % tag)
+		assert_eq(u.cost_wood, spec["wood"], "%s wood" % tag)
+		assert_eq(u.role, spec["role"], "%s role" % tag)
+		assert_eq(u.move_type, spec["move_type"], "%s move_type" % tag)
+		# DPS = base_damage / attack_interval. Allow small float drift.
+		assert_almost_eq(
+			u.get_dps(), spec["dps"], 0.51,  # ±0.5 DPS rounding tolerance
+			"%s DPS: expected %.1f got %.2f (dmg=%d / int=%.2f)" % [
+				tag, spec["dps"], u.get_dps(), u.base_damage, u.attack_interval]
+		)
+
+
+func test_all_human_units_pass_validation() -> void:
+	# UnitData.validate() must return [] for shipped data files.
+	for spec in HUMAN_ROSTER:
+		var u: UnitData = load(spec["path"]) as UnitData
+		var errs: Array[String] = u.validate()
+		assert_eq(errs.size(), 0,
+			"%s validation errors: %s" % [String(spec["id"]), str(errs)])
+
+
+func test_gryphon_is_flying() -> void:
+	# Sanity: only Gryphon should be flying in the human roster.
+	var gryphon: UnitData = load("res://resources/units/human/h7_gryphon_rider.tres") as UnitData
+	assert_eq(gryphon.move_type, GameEnums.MoveType.FLYING, "Gryphon must fly")
+
+
+func test_catapult_has_splash() -> void:
+	# Sanity: only Catapult should have splash damage in this roster.
+	var cat: UnitData = load("res://resources/units/human/h6_catapult.tres") as UnitData
+	assert_gt(cat.splash_radius, 0.0, "Catapult must have splash_radius > 0")
 
 
 # ─── DPS Calculation ─────────────────────────────────────────────────────────

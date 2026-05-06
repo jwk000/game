@@ -16,26 +16,39 @@ class_name BattleScene
 
 # ─── Spawn Configuration ─────────────────────────────────────────────────────
 
-const SQUIRE_PATH := "res://resources/units/human/h1_squire.tres"
-const LONGBOW_PATH := "res://resources/units/human/h2_longbow.tres"
+const SQUIRE_PATH       := "res://resources/units/human/h1_squire.tres"
+const LONGBOW_PATH      := "res://resources/units/human/h2_longbow.tres"
+const PRIEST_PATH       := "res://resources/units/human/h3_field_priest.tres"
+const SORCERESS_PATH    := "res://resources/units/human/h4_sorceress.tres"
+const KNIGHT_PATH       := "res://resources/units/human/h5_silver_knight.tres"
+const CATAPULT_PATH     := "res://resources/units/human/h6_catapult.tres"
+const GRYPHON_PATH      := "res://resources/units/human/h7_gryphon_rider.tres"
+const CAPTAIN_PATH      := "res://resources/units/human/h8_crusader_captain.tres"
 
-## Friendly squad: list of dicts {data_path, position}.
+## Friendly squad: list of dicts {data_path, offset from anchor}.
+## Default formation: a balanced 5-unit squad with frontline tank, melee elite,
+## ranged DPS, support, and aerial. Showcases all 4 attack types vs all 4 armors.
 @export var friendly_squad: Array[Dictionary] = [
-	{"data_path": SQUIRE_PATH,  "offset": Vector2(0, -80)},
-	{"data_path": SQUIRE_PATH,  "offset": Vector2(0,   0)},
-	{"data_path": LONGBOW_PATH, "offset": Vector2(-60, 80)},
+	{"data_path": KNIGHT_PATH,    "offset": Vector2(40, -100)},   # Front tank
+	{"data_path": SQUIRE_PATH,    "offset": Vector2(20,    0)},   # Front melee
+	{"data_path": LONGBOW_PATH,   "offset": Vector2(-60,  60)},   # Back ranged
+	{"data_path": PRIEST_PATH,    "offset": Vector2(-100,  0)},   # Back support
+	{"data_path": GRYPHON_PATH,   "offset": Vector2(-40, -120)},  # Flying flanker
 ]
 
+## Enemy squad: mirror composition with magic+siege threats to test counter math.
 @export var enemy_squad: Array[Dictionary] = [
-	{"data_path": SQUIRE_PATH,  "offset": Vector2(0, -80)},
-	{"data_path": SQUIRE_PATH,  "offset": Vector2(0,   0)},
-	{"data_path": LONGBOW_PATH, "offset": Vector2(60,  80)},
+	{"data_path": SQUIRE_PATH,    "offset": Vector2(-40, -100)},  # Front melee
+	{"data_path": SQUIRE_PATH,    "offset": Vector2(-20,    0)},  # Front melee
+	{"data_path": SORCERESS_PATH, "offset": Vector2(40,    60)},  # Magic vs Heavy = 200%
+	{"data_path": LONGBOW_PATH,   "offset": Vector2(80,  -60)},   # Piercing vs Light = 200%
+	{"data_path": CATAPULT_PATH,  "offset": Vector2(120,  120)},  # Siege threat
 ]
 
 ## Friendly spawn anchor (left side).
-@export var friendly_anchor: Vector2 = Vector2(-300, 0)
+@export var friendly_anchor: Vector2 = Vector2(-380, 0)
 ## Enemy spawn anchor (right side).
-@export var enemy_anchor: Vector2 = Vector2(300, 0)
+@export var enemy_anchor: Vector2 = Vector2(380, 0)
 
 # ─── State ───────────────────────────────────────────────────────────────────
 

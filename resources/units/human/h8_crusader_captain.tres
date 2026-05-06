@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="UnitData" format=3 uid="uid://b5h8captain01"]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_unit_data"]
+
+[resource]
+script = ExtResource("1_unit_data")
+unit_id = &"h8_crusader_captain"
+display_name = "Crusader Captain"
+race = 1
+role = 10
+description = "Iron Pact ultimate. A walking fortress that emboldens every nearby ally with a holy aura.
+
+Population-heavy commander. One per army. Aura grants nearby allies +damage and faster attack.
+Hard counters require dedicated focus fire."
+max_hp = 500
+max_mp = 100
+mp_regen_per_sec = 0.5
+base_damage = 42
+damage_variance = 0.10
+attack_interval = 1.5
+attack_range = 1
+attack_type = 0
+armor_type = 2
+armor_value = 8
+splash_radius = 0.0
+move_type = 0
+move_speed = 320
+turn_rate = 360.0
+collision_radius = 22.0
+sight_range = 7
+can_detect_invisible = false
+cost_gold = 400
+cost_wood = 200
+population_cost = 6
+build_time_sec = 70.0
+trained_at = &"castle"
+abilities = []
+tags = PackedStringArray("humanoid", "elite", "ultimate", "melee", "aura")
+is_hero = false
+is_summoned = false
+sprite_frames = null
+icon = null
+sfx_attack_path = ""
+sfx_death_path = ""

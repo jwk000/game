@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="UnitData" format=3 uid="uid://b5h7gryphon01"]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_unit_data"]
+
+[resource]
+script = ExtResource("1_unit_data")
+unit_id = &"h7_gryphon_rider"
+display_name = "Gryphon Rider"
+race = 1
+role = 6
+description = "Iron Pact's airborne elite. Storm hammers from the sky, bypassing terrain entirely.
+
+Counter to: Heavy ground units (Magic vs Heavy = 200%)
+Vulnerable: Longbows (Piercing vs Heavy = 100%, but archers shred fliers)."
+max_hp = 240
+max_mp = 0
+mp_regen_per_sec = 0.0
+base_damage = 27
+damage_variance = 0.10
+attack_interval = 1.5
+attack_range = 4
+attack_type = 2
+armor_type = 2
+armor_value = 2
+splash_radius = 0.0
+move_type = 1
+move_speed = 350
+turn_rate = 270.0
+collision_radius = 18.0
+sight_range = 7
+can_detect_invisible = false
+cost_gold = 250
+cost_wood = 150
+population_cost = 4
+build_time_sec = 45.0
+trained_at = &"workshop"
+abilities = []
+tags = PackedStringArray("humanoid", "flying", "elite", "ranged")
+is_hero = false
+is_summoned = false
+sprite_frames = null
+icon = null
+sfx_attack_path = ""
+sfx_death_path = ""

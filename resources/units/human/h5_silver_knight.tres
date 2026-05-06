@@ -1,0 +1,44 @@
+[gd_resource type="Resource" script_class="UnitData" format=3 uid="uid://b5h5knight01"]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_unit_data"]
+
+[resource]
+script = ExtResource("1_unit_data")
+unit_id = &"h5_silver_knight"
+display_name = "Silver Knight"
+race = 1
+role = 4
+description = "Iron Pact's elite cavalry. Heavy plate, devastating charge, and high mobility.
+
+Counter: Sorceresses (Magic vs Heavy = 200%) — protect with Squires
+Synergy: Crusader Captain aura amplifies their charge."
+max_hp = 360
+max_mp = 0
+mp_regen_per_sec = 0.0
+base_damage = 33
+damage_variance = 0.10
+attack_interval = 1.5
+attack_range = 1
+attack_type = 0
+armor_type = 2
+armor_value = 6
+splash_radius = 0.0
+move_type = 0
+move_speed = 350
+turn_rate = 360.0
+collision_radius = 18.0
+sight_range = 6
+can_detect_invisible = false
+cost_gold = 200
+cost_wood = 60
+population_cost = 4
+build_time_sec = 35.0
+trained_at = &"barracks_t2"
+abilities = []
+tags = PackedStringArray("humanoid", "cavalry", "elite", "melee")
+is_hero = false
+is_summoned = false
+sprite_frames = null
+icon = null
+sfx_attack_path = ""
+sfx_death_path = ""
