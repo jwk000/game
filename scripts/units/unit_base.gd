@@ -225,11 +225,15 @@ func _is_target_in_range(target: UnitBase) -> bool:
 
 
 func _perform_attack(target: UnitBase) -> void:
-	# Compute typed damage using UnitData helper.
-	var dmg: int = data.compute_damage_to(target.data.armor_type, target.data.armor_value)
-	target.take_damage(dmg, self)
-
-	# M0: instant hit. M1 will add projectile travel time + miss chance.
+	# T101: Route through AttackResolver for melee swing / projectile / splash.
+	# Falls back to instant damage if no host scene is available (headless tests).
+	_resolve_battle_context()
+	var resolver := AttackResolver.new(_battle_scene)
+	var result: Dictionary = resolver.execute_attack(self, target)
+	# resolver handles damage application internally (or via projectile hit).
+	# M2 hooks: emit attack signal here for SFX / camera shake / VFX layers.
+	if result.get("kind", "noop") != "noop":
+		EventBus.unit_attacked.emit(self, target, result.get("damage", 0))
 
 
 # ─── Movement Tick ───────────────────────────────────────────────────────────
