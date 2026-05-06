@@ -43,6 +43,17 @@ var _attack_cooldown: float = 0.0
 ## Active buffs (BuffInstance dicts). M0 = empty; T111 implements full buff system.
 var _active_buffs: Array = []
 
+## Per-unit movement state (path + cursor + repath timer).
+## Lazily initialized on first physics tick to avoid Resource-load order issues.
+## M1 (T100.6): real path-following + boids steering when BattleScene context exists.
+var _movement_ctrl: MovementController = null
+
+## Cached refs to BattleScene context (terrain_map, pathfinder, boids).
+## Resolved on first use by querying group "battle_scene".
+## All optional — if any are null, falls back to straight-line seek.
+var _battle_scene: Node = null
+var _ctx_resolved: bool = false
+
 # ─── Local Signals (in addition to EventBus) ─────────────────────────────────
 
 signal hp_changed(current: int, maximum: int)
@@ -227,22 +238,98 @@ func _tick_movement(delta: float) -> void:
 	if data == null:
 		return
 
-	# M0 placeholder seek behavior: move toward target if out of range.
+	# No live target → stop.
 	if current_target == null or not current_target.is_alive():
 		velocity = Vector2.ZERO
+		if _movement_ctrl != null:
+			_movement_ctrl.reset()
 		move_and_slide()
 		return
 
+	# In attack range → stop and attack (combat tick handles damage).
 	if _is_target_in_range(current_target):
-		# In range — stop and attack.
 		velocity = Vector2.ZERO
+		if _movement_ctrl != null:
+			_movement_ctrl.reset()
 		move_and_slide()
 		return
 
-	# Seek toward target.
-	var dir: Vector2 = (current_target.global_position - global_position).normalized()
-	velocity = dir * float(data.move_speed)
+	# Out of range → move via MovementController (path + boids if available).
+	_resolve_battle_context()
+	if _movement_ctrl == null:
+		_movement_ctrl = MovementController.new()
+
+	# Gather neighbours + obstacles for boids steering.
+	var neighbours: Array = _gather_boids_neighbours()
+	var obstacles: Array = _gather_boids_obstacles()
+
+	# Look up battle context (may all be null on smoke tests; fallback OK).
+	var tmap: TerrainMap = null
+	var pathfinder: HexPathfinder = null
+	var boids: BoidsSteering = null
+	if _battle_scene != null:
+		tmap = _battle_scene.get("terrain_map") as TerrainMap
+		pathfinder = _battle_scene.get("pathfinder") as HexPathfinder
+		boids = _battle_scene.get("boids") as BoidsSteering
+
+	velocity = _movement_ctrl.compute_velocity(
+		global_position,
+		velocity,
+		current_target.global_position,
+		float(data.move_speed),
+		delta,
+		tmap,
+		pathfinder,
+		boids,
+		data.move_type,
+		neighbours,
+		obstacles,
+	)
 	move_and_slide()
+
+
+## Resolve the BattleScene reference once, then cache.
+## Looks up via group "battle_scene". If not found, sets the resolved flag
+## anyway so we don't re-query every frame.
+func _resolve_battle_context() -> void:
+	if _ctx_resolved:
+		return
+	_ctx_resolved = true
+	var tree: SceneTree = get_tree()
+	if tree == null:
+		return
+	_battle_scene = tree.get_first_node_in_group("battle_scene")
+
+
+## Gather nearby live units for boids neighbour list.
+## Limited radius keeps cost O(n) per unit but small constant.
+func _gather_boids_neighbours() -> Array:
+	# Without a BattleScene we can't get the unit list cheaply; return empty.
+	# (UnitBase doesn't track other units globally.)
+	if _battle_scene == null:
+		return []
+	if not _battle_scene.has_method("get_all_live_units"):
+		return []
+	var all_units: Array = _battle_scene.call("get_all_live_units")
+	var radius: float = 140.0  # Matches BoidsSteering.DEFAULT_NEIGHBOUR_RADIUS
+	var radius_sq: float = radius * radius
+	var out: Array = []
+	for u in all_units:
+		if not (u is UnitBase):
+			continue
+		var other: UnitBase = u as UnitBase
+		if other == self or not other.is_alive():
+			continue
+		var d_sq: float = global_position.distance_squared_to(other.global_position)
+		if d_sq <= radius_sq:
+			out.append({"pos": other.global_position, "vel": other.velocity})
+	return out
+
+
+## Gather static obstacles (e.g. building positions) for boids avoidance.
+## M1: empty until T100.7 adds buildings to BattleScene.
+func _gather_boids_obstacles() -> Array:
+	return []
 
 
 # ─── Regen Tick ──────────────────────────────────────────────────────────────

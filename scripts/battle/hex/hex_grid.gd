@@ -73,11 +73,7 @@ func _init(size: float = DEFAULT_TILE_SIZE) -> void:
 ## Axial (q, r) → world-space pixel position (Vector2).
 ## Origin (0, 0) maps to pixel (0, 0). Caller can offset later.
 func axial_to_pixel(coord: Vector2i) -> Vector2:
-	var q: float = float(coord.x)
-	var r: float = float(coord.y)
-	var x: float = tile_size * SQRT_3 * (q + r * 0.5)
-	var y: float = tile_size * 1.5 * r
-	return Vector2(x, y)
+	return axial_to_pixel_static(coord, tile_size)
 
 
 ## World-space pixel → axial (q, r). Snaps to nearest hex.
@@ -86,9 +82,43 @@ func axial_to_pixel(coord: Vector2i) -> Vector2:
 ## The cube round is essential — naive rounding of (q, r) misclassifies
 ## tiles near hex edges.
 func pixel_to_axial(pixel: Vector2) -> Vector2i:
-	var q_frac: float = (pixel.x * SQRT_3 / 3.0 - pixel.y / 3.0) / tile_size
-	var r_frac: float = (pixel.y * 2.0 / 3.0) / tile_size
-	return _axial_round(q_frac, r_frac)
+	return pixel_to_axial_static(pixel, tile_size)
+
+
+## Static variant of axial_to_pixel — caller supplies tile_size.
+## Use when you don't have a HexGrid instance handy (e.g. MovementController).
+static func axial_to_pixel_static(coord: Vector2i, size: float) -> Vector2:
+	var q: float = float(coord.x)
+	var r: float = float(coord.y)
+	var x: float = size * SQRT_3 * (q + r * 0.5)
+	var y: float = size * 1.5 * r
+	return Vector2(x, y)
+
+
+## Static variant of pixel_to_axial.
+static func pixel_to_axial_static(pixel: Vector2, size: float) -> Vector2i:
+	var q_frac: float = (pixel.x * SQRT_3 / 3.0 - pixel.y / 3.0) / size
+	var r_frac: float = (pixel.y * 2.0 / 3.0) / size
+	return _axial_round_static(q_frac, r_frac)
+
+
+## Static cube-round helper for the two static converters above.
+static func _axial_round_static(q_frac: float, r_frac: float) -> Vector2i:
+	var s_frac: float = -q_frac - r_frac
+	var q: int = int(round(q_frac))
+	var r: int = int(round(r_frac))
+	var s: int = int(round(s_frac))
+
+	var dq: float = abs(float(q) - q_frac)
+	var dr: float = abs(float(r) - r_frac)
+	var ds: float = abs(float(s) - s_frac)
+
+	if dq > dr and dq > ds:
+		q = -r - s
+	elif dr > ds:
+		r = -q - s
+	# else: s drift absorbed; we don't store s.
+	return Vector2i(q, r)
 
 
 ## Round fractional axial to nearest valid integer axial via cube-round.

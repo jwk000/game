@@ -58,6 +58,28 @@ var _battle_id: String = ""
 var _battle_active: bool = false
 var _result: String = ""  # "victory" / "defeat" / ""
 
+# ─── Pathfinding Context (T100.6) ────────────────────────────────────────────
+# Public properties — UnitBase reads these via Object.get() once context is
+# registered (group "battle_scene"). Default: 30×30 grass map (no obstacles).
+# T100.7 will add real terrain layout per scenario.
+
+var terrain_map: TerrainMap = null
+var pathfinder: HexPathfinder = null
+var boids: BoidsSteering = null
+
+
+## Used by UnitBase to gather neighbours for boids steering.
+## Returns a fresh Array[UnitBase] of all live units across both factions.
+func get_all_live_units() -> Array:
+	var out: Array = []
+	for u in _friendly_units:
+		if u != null and is_instance_valid(u) and u.is_alive():
+			out.append(u)
+	for u in _enemy_units:
+		if u != null and is_instance_valid(u) and u.is_alive():
+			out.append(u)
+	return out
+
 # ─── Scene Children ──────────────────────────────────────────────────────────
 
 @onready var _battlefield: Node2D = $Battlefield
@@ -87,8 +109,21 @@ func _ready() -> void:
 	# Listen to EventBus for unit deaths.
 	EventBus.unit_died.connect(_on_unit_died)
 
+	# T100.6: Init pathfinding context BEFORE spawning units so they pick it up
+	# on first physics tick. Default 30×30 grass map (no terrain features yet).
+	# T100.7 will load scenario-specific terrain.
+	_init_pathfinding_context()
+
 	# Kick off the fight.
 	_start_battle()
+
+
+func _init_pathfinding_context() -> void:
+	terrain_map = TerrainMap.new(30, 30)
+	pathfinder = HexPathfinder.new()
+	boids = BoidsSteering.new()
+	# Register so UnitBase can find us via get_first_node_in_group.
+	add_to_group("battle_scene")
 
 
 func _exit_tree() -> void:

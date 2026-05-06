@@ -1,0 +1,176 @@
+@tool
+extends RefCounted
+class_name MovementController
+##
+## MovementController - Per-unit movement state machine.
+##
+## Owns:
+##   - Current path (Array[Vector2i] of hex coords from A*)
+##   - Path cursor (next waypoint index)
+##   - Repath timer (seconds since last A* call)
+##   - World-coord seek target (current waypoint center)
+##
+## Per-frame `compute_velocity()` returns a Vector2 in pixels/sec given:
+##   - self_pos (world)
+##   - target_pos (world, e.g. enemy position) -- nullable
+##   - move_speed (px/sec)
+##   - dt
+##   - tmap, boids, neighbours, obstacles  (all from BattleScene context)
+##
+## Behavior:
+##   - No target: returns Vector2.ZERO
+##   - No tmap: degrades to straight-line seek + boids (same as M0 with collision)
+##   - With tmap: computes A* path on first call & after repath_interval,
+##     follows waypoints, blends path-seek + boids forces
+
+# ─── Configuration ───────────────────────────────────────────────────────────
+
+## How often to recompute A* path (seconds). Repathing on every frame is wasteful;
+## stale paths are cheap. 0.5s = good balance for 32-unit battles.
+const REPATH_INTERVAL: float = 0.5
+
+## Distance at which we consider a waypoint "reached" and advance to the next.
+## Fraction of a tile (px). Smaller = jittery, larger = cuts corners.
+const WAYPOINT_REACH_PX: float = 16.0
+
+## How aggressively to follow path direction vs honor boids. 1.0 = pure boids,
+## but path direction is included via boids' seek_target. We don't blend
+## externally; boids does it internally with weight_seek.
+##
+## (Field present for future tuning if needed.)
+const PATH_VS_BOIDS: float = 1.0
+
+
+# ─── State (per unit) ────────────────────────────────────────────────────────
+
+## Current path in hex coords (Array of Vector2i). Empty = no path.
+var path: Array[Vector2i] = []
+
+## Next waypoint index. Always 0..path.size()-1.
+var path_cursor: int = 0
+
+## Time since last repath (seconds).
+var _repath_timer: float = 99.0  # Force repath on first call.
+
+## Hex coord of last computed goal — if target moved to a different hex,
+## immediate repath instead of waiting for timer.
+var _last_goal_hex: Vector2i = Vector2i(-9999, -9999)
+
+
+# ─── Main API ────────────────────────────────────────────────────────────────
+
+## Compute the velocity vector for this frame.
+##
+## Returns Vector2.ZERO if no target. Caller assigns to CharacterBody2D.velocity
+## and calls move_and_slide().
+func compute_velocity(
+	self_pos: Vector2,
+	self_vel: Vector2,
+	target_pos: Variant,  # Vector2 or null
+	move_speed: float,
+	dt: float,
+	tmap: TerrainMap,
+	pathfinder: HexPathfinder,
+	boids: BoidsSteering,
+	move_type: GameEnums.MoveType,
+	neighbours: Array,    # for boids
+	obstacles: Array,     # for boids (static, e.g. building positions)
+	tile_size: float = HexGrid.DEFAULT_TILE_SIZE,
+) -> Vector2:
+	# No target → stop.
+	if target_pos == null:
+		path.clear()
+		path_cursor = 0
+		return Vector2.ZERO
+
+	var tgt: Vector2 = target_pos as Vector2
+
+	# Pick the seek waypoint.
+	var seek_pt: Vector2 = tgt
+	if tmap != null and pathfinder != null:
+		seek_pt = _update_path_and_get_waypoint(
+			self_pos, tgt, dt, tmap, pathfinder, move_type, tile_size)
+
+	# Compute boids-shaped force toward waypoint.
+	if boids != null:
+		var force: Vector2 = boids.compute(
+			self_pos, self_vel, neighbours, obstacles, seek_pt)
+		# Force is acceleration-like. Convert to velocity by integrating + clamping.
+		# For deterministic top-down units, we want immediate-response velocity.
+		# Treat the force vector as a desired velocity DIRECTION × move_speed.
+		if force.length() < 0.001:
+			return Vector2.ZERO
+		return force.normalized() * move_speed
+
+	# No boids: straight seek to waypoint at move_speed.
+	var to_wp: Vector2 = seek_pt - self_pos
+	if to_wp.length() < 0.001:
+		return Vector2.ZERO
+	return to_wp.normalized() * move_speed
+
+
+## Reset state. Call when target changes or unit teleports.
+func reset() -> void:
+	path.clear()
+	path_cursor = 0
+	_repath_timer = 99.0
+	_last_goal_hex = Vector2i(-9999, -9999)
+
+
+# ─── Path Management ─────────────────────────────────────────────────────────
+
+## Update the A* path if needed and return the world-coord waypoint to seek.
+func _update_path_and_get_waypoint(
+	self_pos: Vector2,
+	target_pos: Vector2,
+	dt: float,
+	tmap: TerrainMap,
+	pathfinder: HexPathfinder,
+	move_type: GameEnums.MoveType,
+	tile_size: float,
+) -> Vector2:
+	_repath_timer += dt
+
+	# Convert positions to hex.
+	var self_hex: Vector2i = HexGrid.pixel_to_axial_static(self_pos, tile_size)
+	var goal_hex: Vector2i = HexGrid.pixel_to_axial_static(target_pos, tile_size)
+
+	# Repath if: timer expired, no path yet, or goal moved to a new hex.
+	var should_repath: bool = (
+		path.is_empty()
+		or _repath_timer >= REPATH_INTERVAL
+		or goal_hex != _last_goal_hex
+	)
+
+	if should_repath:
+		path = pathfinder.find_path(tmap, self_hex, goal_hex, move_type)
+		path_cursor = 0
+		_repath_timer = 0.0
+		_last_goal_hex = goal_hex
+		# Skip the first cell (it's our current cell — heading to it is wasted).
+		if path.size() > 1 and path[0] == self_hex:
+			path_cursor = 1
+
+	# If no path could be found, fall back to direct seek to target.
+	if path.is_empty():
+		return target_pos
+
+	# Advance cursor if we've reached current waypoint.
+	while path_cursor < path.size():
+		var wp_world: Vector2 = HexGrid.axial_to_pixel_static(path[path_cursor], tile_size)
+		if self_pos.distance_to(wp_world) > WAYPOINT_REACH_PX:
+			break
+		path_cursor += 1
+
+	# If we've consumed the whole path, seek the final target directly.
+	if path_cursor >= path.size():
+		return target_pos
+
+	return HexGrid.axial_to_pixel_static(path[path_cursor], tile_size)
+
+
+# ─── Debug ───────────────────────────────────────────────────────────────────
+
+func _to_string() -> String:
+	return "[MoveCtrl path_len=%d cursor=%d repath_t=%.2f]" % [
+		path.size(), path_cursor, _repath_timer]
