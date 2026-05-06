@@ -74,7 +74,16 @@ var boids: BoidsSteering = null
 ##                                  ≈ (1247, 720). So origin offset to center =
 ##                                  (-624, -360).
 ## We use slightly tighter offset to fit screen bounds.
-@export var world_origin: Vector2 = Vector2(-624.0, -360.0)
+## World-space pixel coordinate that maps to axial (0,0).
+##
+## With a 30x30 map at tile_size=32 (pointy-top hex), the map spans roughly
+## (0,0) → (2412, 1392) in raw axial-to-pixel coordinates. To make the
+## battle midline (where friendly_anchor and enemy_anchor are) land on the
+## map's center column (axial q≈15, r≈15 → pixel (1247, 720)), we offset by
+## the negative of that center. This puts the most-visible camera area
+## (X=[-540,540], Y=[-960,960]) over the middle of the map where combat
+## actually happens.
+@export var world_origin: Vector2 = Vector2(-1247.0, -720.0)
 
 ## Debug overlay (hex grid visualization). F1 toggles visibility at runtime.
 var _terrain_overlay: TerrainOverlay = null
@@ -153,15 +162,27 @@ func _init_pathfinding_context() -> void:
 		for r in range(4, 8):
 			terrain_map.set_terrain(Vector2i(q, r), GameEnums.TerrainType.FOREST)
 
-	# Build the debug overlay node (hidden by default; F1 toggles).
+	# Build the debug overlay node. v0.0.3: visible by default so the milestone
+	# capture / playtest can verify pathfinding around obstacles. F1 still
+	# toggles it off if you want a "clean" battle view (e.g. for marketing).
 	_terrain_overlay = TerrainOverlay.new()
 	_terrain_overlay.tmap = terrain_map
 	_terrain_overlay.tile_size = HexGrid.DEFAULT_TILE_SIZE
 	_terrain_overlay.position = world_origin
-	_terrain_overlay.visible = false  # off by default; F1 to toggle
-	# Add behind the units so it doesn't obscure them.
-	add_child(_terrain_overlay)
-	move_child(_terrain_overlay, 0)
+	_terrain_overlay.visible = true
+	# Higher alpha now that it's on by default — must compete with the dark
+	# background ColorRect; 0.35 was tuned for editor-only debug peek.
+	_terrain_overlay.alpha = 0.85
+	# Parent to GroundGrid (a Node2D defined under BattleScene in the .tscn,
+	# placed before Battlefield/units in scene order). This puts the overlay
+	# above the solid Background ColorRect but below all unit visuals.
+	var ground: Node = get_node_or_null("GroundGrid")
+	if ground != null:
+		ground.add_child(_terrain_overlay)
+	else:
+		# Fallback for unusual scene layouts (smoke tests / future refactor).
+		add_child(_terrain_overlay)
+		move_child(_terrain_overlay, 1)  # after Background, before everything else
 
 
 func _exit_tree() -> void:

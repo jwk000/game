@@ -505,36 +505,61 @@ func _ensure_collision_shape() -> void:
 	add_child(col)
 
 
+## Visual scale multiplier — placeholder ColorRects render this many times
+## the unit's collision_radius diameter, so they're readable on a 1080-wide
+## phone screen at zoom=1.0 without changing physics/pathfinding spacing.
+##
+## Tuning history:
+##   - v0.0.1–v0.0.3: 1.0× (24–36px on screen) → 太小，看不清
+##   - v0.0.3.1: 3.5× (84–126px) → 与 Honor 80 实机字号匹配
+const VISUAL_SCALE: float = 3.5
+
+## HP-bar height in screen pixels (post-VISUAL_SCALE).
+const HP_BAR_HEIGHT: float = 10.0
+
+## Pixels of vertical breathing room between body top and HP bar.
+const HP_BAR_GAP: float = 6.0
+
+## Pixels above HP bar where the unit name label sits.
+const LABEL_GAP_ABOVE_HP_BAR: float = 8.0
+
+
 func _ensure_visuals() -> void:
+	var body_diameter: float = data.collision_radius * 2.0 * VISUAL_SCALE
+	var body_radius: float = body_diameter * 0.5
+
 	# Body sprite (placeholder ColorRect).
 	_visual = ColorRect.new()
-	_visual.size = Vector2(data.collision_radius * 2.0, data.collision_radius * 2.0)
+	_visual.size = Vector2(body_diameter, body_diameter)
 	_visual.position = -_visual.size / 2.0
 	_visual.color = _faction_color()
 	add_child(_visual)
 
+	# HP bar position: above the body.
+	var hp_bar_y: float = -body_radius - HP_BAR_HEIGHT - HP_BAR_GAP
+
 	# HP bar background.
 	_hp_bar_bg = ColorRect.new()
-	_hp_bar_bg.size = Vector2(data.collision_radius * 2.0, 4.0)
-	_hp_bar_bg.position = Vector2(-data.collision_radius, -data.collision_radius - 10.0)
+	_hp_bar_bg.size = Vector2(body_diameter, HP_BAR_HEIGHT)
+	_hp_bar_bg.position = Vector2(-body_radius, hp_bar_y)
 	_hp_bar_bg.color = Color(0.1, 0.1, 0.1, 0.85)
 	add_child(_hp_bar_bg)
 
 	# HP bar fill.
 	_hp_bar = ColorRect.new()
-	_hp_bar.size = Vector2(data.collision_radius * 2.0, 4.0)
-	_hp_bar.position = Vector2(-data.collision_radius, -data.collision_radius - 10.0)
+	_hp_bar.size = Vector2(body_diameter, HP_BAR_HEIGHT)
+	_hp_bar.position = Vector2(-body_radius, hp_bar_y)
 	_hp_bar.color = Color(0.2, 0.85, 0.2, 1.0)
 	add_child(_hp_bar)
 
-	# Unit ID label (debug).
+	# Unit ID label (debug). font_size scaled to be readable on 1080-wide screen.
 	_label = Label.new()
 	_label.text = data.display_name
-	_label.position = Vector2(-data.collision_radius, -data.collision_radius - 28.0)
-	_label.add_theme_font_size_override("font_size", 11)
+	_label.position = Vector2(-body_radius, hp_bar_y - LABEL_GAP_ABOVE_HP_BAR - 24.0)
+	_label.add_theme_font_size_override("font_size", 22)
 	_label.add_theme_color_override("font_color", Color.WHITE)
 	_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_label.add_theme_constant_override("outline_size", 2)
+	_label.add_theme_constant_override("outline_size", 3)
 	add_child(_label)
 
 
@@ -542,7 +567,8 @@ func _update_hp_bar() -> void:
 	if _hp_bar == null or data == null:
 		return
 	var pct: float = clampf(float(current_hp) / float(data.max_hp), 0.0, 1.0)
-	_hp_bar.size.x = data.collision_radius * 2.0 * pct
+	var body_diameter: float = data.collision_radius * 2.0 * VISUAL_SCALE
+	_hp_bar.size.x = body_diameter * pct
 	# Color: green > yellow > red as HP drops.
 	if pct > 0.5:
 		_hp_bar.color = Color(0.2, 0.85, 0.2, 1.0)

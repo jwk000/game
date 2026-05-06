@@ -203,6 +203,68 @@
 
 ---
 
+### 6. 视觉尺寸调整（验收图与真机一致性修复）
+
+**问题**：v0.0.3 早期截图反馈"测试图片和文字都太小，看不清"。诊断发现三处尺寸设定不适配 1080×1920 viewport：
+
+| 项 | 调整前 | 调整后 | 屏占比变化（1080 宽）|
+|---|---|---|---|
+| **Camera2D zoom** | 0.65（看到的世界范围 1660px） | **1.0**（看到 1080px） | 单位渲染像素 ×1.54 |
+| **单位占位 ColorRect** | `collision_radius × 2`（24-36px） | `× 2 × VISUAL_SCALE(3.5)` （84-126px） | 2.2% → **~12%** |
+| **单位名 Label font_size** | 11 | **22** + outline 3 | 1.0% → 2.0% |
+| **HUD TopBar 单位计数** | font_size=24（高 60px） | **40**（高 96px） | 2.2% → 3.7% |
+| **HUD StatusLabel** | font_size=20 | **32** | 1.8% → 3.0% |
+| **HUD HintLabel** | font_size=14 | **24** | 1.3% → 2.2% |
+| **VICTORY ResultText** | font_size=64 | **96** | 5.9% → 8.9% |
+| **Restart/Back 按钮** | 280×56px / font 22 | **420×88px** / font 36 | 26% → 39% 屏宽 |
+
+**关键设计**：
+- 引入 `UnitBase.VISUAL_SCALE = 3.5`（const）— 仅缩放占位 ColorRect/HP bar/Label，**不动 collision_radius/物理 spacing/cast_range/移动速度**。这样视觉与逻辑解耦：T113 sprite 集成时，把 sprite 直接对齐 `body_diameter = collision_radius × 2 × VISUAL_SCALE` 即可。
+- HUD TopBar 高度 60→96px、ResultOverlay VBox separation 24→32px、按钮间距同步加大，保持视觉节奏一致。
+
+**Vision QA 验证**（gemini-2.5-flash 看图，调整后 v003 截图）：
+- `timeline_f0030.png`：单位 ~12-14% 屏宽 / 名字标签"清晰可读" / HUD 文字"清晰可读" / 整屏"highly readable on a phone"
+- `battle_end_victory.png`：按钮 480×110px"远超移动端 44dp 最小可点标准" / VICTORY 文字"非常突出" / HUD 颜色对比"良好"
+
+**测试影响**：316/316 全部通过（视觉调整不动逻辑/物理）。
+**战斗时长**：v0.0.3 调整前 1645f / 27.4s → 调整后 1463f / **24.4s**（数据波动 ±10%，源自 RNG，与尺寸无关）。
+
+**未来策略**：T113 sprite 集成后，VISUAL_SCALE 会被实际 sprite 尺寸取代；当前 ColorRect 占位仍保留作为开发调试模式（按 F2 切换 sprite/debug-rect 在 v0.0.4+ 加）。
+
+---
+
+### 7. 战场地格默认显示（地形/寻路验收图修复）
+
+**问题**：v0.0.3 §6 视觉尺寸调整后，重新观察验收图发现"看不到地格、看不到障碍物"——Vision QA 在 `timeline_f0030.png` 上明确报"a flat, undifferentiated expanse of dark grey-green"。诊断到三个独立问题：
+
+1. **TerrainOverlay 默认 hidden**：`scripts/battle/battle_scene.gd` 之前 `_terrain_overlay.visible = false`（仅 F1 切换可见），里程碑验收脚本不会按 F1，所以截图永远是干净背景。
+2. **30×30 地图未居中**：`world_origin` 为 `(-624, -360)`，让 30×30 网格的世界坐标范围落在 X∈[-624, 1788] / Y∈[-360, 1032]，**绝大部分网格在 camera viewport (X=±540, Y=±960) 外侧**。
+3. **z-order 遮挡 bug**：`Background` ColorRect（不透明 dark grey-green，3000×3000）作为 BattleScene 子节点 idx=0；之前代码 `move_child(_terrain_overlay, 0)` 把 overlay 也移到 idx=0，但 Godot 同层级**先 add 的更底层**——overlay 反而被 Background 完全盖住。
+
+**修复**：
+
+| 项 | 修改前 | 修改后 |
+|---|---|---|
+| `world_origin` | `Vector2(-624, -360)` | **`Vector2(-1247, -720)`**（让 axial(15,15) 地图中心 → 世界 (0,0)）|
+| `_terrain_overlay.visible` | `false` | **`true`**（F1 仍可切换关闭做无干扰营销截图）|
+| `_terrain_overlay.alpha` | 0.35（编辑器调试用） | **0.85**（默认开启需要更清晰，与 Background 区分）|
+| Overlay 父节点 | `BattleScene` 子节点 + `move_child(0)`（被 Background 遮挡）| `GroundGrid`（专为地面层定义的 Node2D，scene 顺序在 Background 之后/Battlefield 之前）|
+
+**验收**：
+- `timeline_f0030.png` Vision QA：能看到六边形地格 / 中央纵向斜线列灰色山脉墙（pointy-top hex 单 q 列因 r 偏移呈对角线，符合数学）/ 蓝色水域 / 深绿森林 / 蓝红双方在地格上"clearly placed"
+- `battle_end_victory.png`：VICTORY 半透明遮罩下"地格仍可辨"，VICTORY 文字 + Restart / Back 按钮"全部清晰可读"
+- 测试 316/316 全部通过（仅视觉/scene 调整，不动逻辑）
+
+**地图布局（保持不变，仅居中显示）**：
+- q=15, r=8..21：MOUNTAIN 中央纵向 14 格障碍墙
+- q=10..13, r=22..25：WATER 4×4 下方湖泊
+- q=17..21, r=4..7：FOREST 5×4 上方减速带
+- 友方 spawn anchor (-380, 0)、敌方 (+500, 0) → 现在分别落在 axial 中央 q≈8 / q≈22 区域，山脉墙正好横在双方之间，单位会绕墙打——验证寻路 + 地形权重正确生效
+
+**未来策略**：v0.0.4 引入 sprite 后保留 TerrainOverlay 作为 F1 调试图层；正式地形渲染（草地/山脉/水域贴图 tile）作为独立任务（T204 地图渲染管线）排到 v0.0.5+。
+
+---
+
 ## v0.0.2 — 攻击表现系统 + 铁誓基准美术参考集
 
 **交付日期**：2026-05-06
