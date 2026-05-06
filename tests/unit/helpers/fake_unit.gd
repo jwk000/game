@@ -19,6 +19,7 @@ var data: UnitData = null
 var faction: int = 0
 var current_hp: int = 0
 var current_mp: int = 0  # Used by AbilityInstance MP-cost validation tests
+var buffs: BuffManager = null  # Optional BuffManager (set by tests that exercise buff application)
 var damage_log: Array = []  # Array of [amount, source]
 var _alive: bool = true
 

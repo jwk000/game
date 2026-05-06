@@ -170,6 +170,9 @@ func try_cast(target: Variant = null) -> CastResult:
 
 	start_cooldown()
 
+	# Apply effects (damage/heal/buffs) — added in T112 integration.
+	_resolve_effects(target)
+
 	# Emit signal: targets array shape depends on target type.
 	var targets_array: Array = []
 	if target != null:
@@ -177,6 +180,97 @@ func try_cast(target: Variant = null) -> CastResult:
 	_emit_cast(targets_array)
 
 	return CastResult.SUCCESS
+
+
+# ─── Effect Resolution (T112 integration) ────────────────────────────────────
+
+## Apply primary_value (damage/heal) and applies_buffs[] to the appropriate
+## recipient based on target_type. Called after a successful try_cast.
+##
+## Recipient resolution:
+##   SELF / NO_TARGET → caster
+##   ALLY / ALLY_INCLUDING_SELF → target (treat as heal/buff source)
+##   ENEMY → target (treat as damage/debuff source)
+##   GROUND_POINT → not implemented yet (AoE resolution deferred to T113 VFX/T120 UX)
+##
+## primary_value interpretation depends on target type and BuffData category
+## of any applied buffs:
+##   ENEMY + primary_value > 0 → deal damage to target
+##   ALLY  + primary_value > 0 → heal target
+##   SELF  + primary_value > 0 → heal caster (self-heal abilities)
+func _resolve_effects(target: Variant) -> void:
+	if data == null or caster == null:
+		return
+
+	var recipient: Node = _resolve_recipient(target)
+	if recipient == null:
+		# AoE / GROUND_POINT casts have no single recipient (handled by T113).
+		# Still apply self-buffs (e.g. caster-AoE channelers) — but for now skip.
+		return
+
+	var primary: float = _get_primary_value()
+
+	# Apply numeric effect.
+	if primary > 0.0:
+		match data.target_type:
+			GameEnums.TargetType.ENEMY:
+				if recipient.has_method("take_damage"):
+					recipient.take_damage(int(round(primary)), caster)
+			GameEnums.TargetType.ALLY, \
+			GameEnums.TargetType.ALLY_INCLUDING_SELF, \
+			GameEnums.TargetType.SELF, \
+			GameEnums.TargetType.NO_TARGET:
+				if recipient.has_method("heal"):
+					recipient.heal(int(round(primary)), caster)
+			_:
+				pass  # ANY_UNIT/GROUND_POINT: ambiguous, skip
+
+	# Apply buffs.
+	if not data.applies_buffs.is_empty():
+		_apply_buffs_to(recipient)
+
+
+## Pick the buff recipient based on target_type.
+func _resolve_recipient(target: Variant) -> Node:
+	match data.target_type:
+		GameEnums.TargetType.SELF, GameEnums.TargetType.NO_TARGET:
+			return caster
+		GameEnums.TargetType.ALLY, \
+		GameEnums.TargetType.ALLY_INCLUDING_SELF, \
+		GameEnums.TargetType.ENEMY, \
+		GameEnums.TargetType.ANY_UNIT:
+			return target if target is Node else null
+		_:
+			return null  # GROUND_POINT not yet supported
+
+
+## Apply each entry in data.applies_buffs[] to the recipient via its
+## BuffManager (if present).
+##
+## Uses get() rather than `in` + dot access so this works for both declared
+## `buffs` properties (UnitBase) and dynamically-set fields (test fakes).
+func _apply_buffs_to(recipient: Node) -> void:
+	if recipient == null or not is_instance_valid(recipient):
+		return
+	var bm: Variant = recipient.get("buffs")
+	if bm == null or not (bm is BuffManager):
+		return  # recipient has no BuffManager — skip silently
+	for entry in data.applies_buffs:
+		if entry == null:
+			continue
+		if not (entry is BuffData):
+			continue
+		(bm as BuffManager).apply_buff(entry as BuffData, caster)
+
+
+## Read primary_value at current_level (1-indexed). Defaults to 0 if unset.
+func _get_primary_value() -> float:
+	if data == null:
+		return 0.0
+	if data.primary_value.is_empty():
+		return 0.0
+	var idx: int = clampi(current_level - 1, 0, data.primary_value.size() - 1)
+	return data.primary_value[idx]
 
 
 # ─── Validation helpers ──────────────────────────────────────────────────────

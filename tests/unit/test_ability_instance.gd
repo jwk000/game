@@ -242,3 +242,100 @@ func test_successful_cast_starts_cooldown() -> void:
 	inst.try_cast()
 	assert_eq(inst.cooldown_remaining, 8.0)
 	assert_false(inst.is_ready(), "not ready after cast")
+
+
+# ─── Tests: effect resolution (T112 integration) ─────────────────────────────
+
+func test_enemy_target_deals_damage() -> void:
+	var caster := _make_caster(1, 100)
+	var enemy: Node = _make_target(2, Vector2(50, 0))
+	enemy.current_hp = 100
+	var data: AbilityData = FakeAbilityScript.make_ability(
+		"zap", 0, 5.0, 5,
+		GameEnums.TargetType.ENEMY,
+	)
+	# primary_value = 30 damage
+	data.primary_value = PackedFloat32Array([30.0])
+	var inst := AbilityInstance.new(data, caster, 1)
+
+	var result := inst.try_cast(enemy)
+	assert_eq(result, AbilityInstance.CastResult.SUCCESS)
+	assert_eq(enemy.current_hp, 70, "enemy took 30 damage")
+
+
+func test_ally_target_heals() -> void:
+	var caster := _make_caster(1, 100)
+	var ally: Node = _make_target(1, Vector2(50, 0))
+	ally.current_hp = 50
+	ally.data.max_hp = 200
+	var data: AbilityData = FakeAbilityScript.make_ability(
+		"heal", 0, 5.0, 5,
+		GameEnums.TargetType.ALLY_INCLUDING_SELF,
+	)
+	data.primary_value = PackedFloat32Array([40.0])
+	var inst := AbilityInstance.new(data, caster, 1)
+
+	var result := inst.try_cast(ally)
+	assert_eq(result, AbilityInstance.CastResult.SUCCESS)
+	assert_eq(ally.current_hp, 90, "ally healed +40")
+
+
+func test_self_target_heals_caster() -> void:
+	var caster: Node = _make_caster(1, 100)
+	caster.current_hp = 50
+	caster.data.max_hp = 200
+	var data: AbilityData = FakeAbilityScript.make_ability(
+		"self_heal", 0, 5.0, 0,
+		GameEnums.TargetType.SELF,
+	)
+	data.primary_value = PackedFloat32Array([25.0])
+	var inst := AbilityInstance.new(data, caster, 1)
+
+	inst.try_cast()
+	assert_eq(caster.current_hp, 75, "self-heal applied")
+
+
+# Buff application requires a BuffManager on the recipient. FakeUnit doesn't
+# have one by default; we attach one for this test.
+func test_applied_buffs_route_to_recipient_buff_manager() -> void:
+	var caster := _make_caster(1, 100)
+	var enemy: Node = _make_target(2, Vector2(50, 0))
+	# Attach BuffManager manually so the resolver finds it.
+	enemy.buffs = BuffManager.new(enemy)
+
+	# Build slow buff.
+	var slow := BuffData.new()
+	slow.buff_id = &"test_slow"
+	slow.duration_sec = 5.0
+	slow.move_speed_multiplier = 0.5
+
+	var data: AbilityData = FakeAbilityScript.make_ability(
+		"slow_cast", 0, 5.0, 5,
+		GameEnums.TargetType.ENEMY,
+	)
+	data.applies_buffs = [slow]
+	var inst := AbilityInstance.new(data, caster, 1)
+
+	var result := inst.try_cast(enemy)
+	assert_eq(result, AbilityInstance.CastResult.SUCCESS)
+	assert_true(enemy.buffs.has_buff(&"test_slow"), "buff applied to enemy")
+
+
+func test_recipient_without_buff_manager_silently_skipped() -> void:
+	# FakeUnit by default has no `buffs` field — buff application should not crash.
+	var caster := _make_caster(1, 100)
+	var enemy: Node = _make_target(2, Vector2(50, 0))
+
+	var test_buff := BuffData.new()
+	test_buff.buff_id = &"x"
+	test_buff.duration_sec = 5.0
+
+	var data: AbilityData = FakeAbilityScript.make_ability(
+		"x_cast", 0, 5.0, 5, GameEnums.TargetType.ENEMY,
+	)
+	data.applies_buffs = [test_buff]
+	var inst := AbilityInstance.new(data, caster, 1)
+
+	# Should not crash even though enemy has no `buffs` field.
+	var result := inst.try_cast(enemy)
+	assert_eq(result, AbilityInstance.CastResult.SUCCESS)
