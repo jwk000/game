@@ -1,0 +1,123 @@
+{
+  "rig_id": "human_basic_v1",
+  "doc": "Standard 6-bone humanoid rig used by all Ironpact human ground units. See docs/03-units-races/units-art-spec.md §3 for the design rationale. Heroes/elites extend this via separate rig files.",
+
+  "size": [128, 160],
+  "anchor": [64, 152],
+
+  "bones": {
+    "torso":     {"parent": null,        "anchor": [64,  72], "pivot": [64,  72], "z": 0,
+                  "doc": "Body+head as one part. anchor = where torso sprite center sits in the rig coordinate space. pivot = the rotation center inside the torso part itself (here, same as anchor since torso doesn't rotate around an offset)."},
+    "arm_left":  {"parent": "torso",     "anchor": [50,  60], "pivot": [50, 60],  "z":  1,
+                  "doc": "Left arm (viewer-left = unit's right shoulder). pivot = shoulder joint. Rotates around its own pivot."},
+    "arm_right": {"parent": "torso",     "anchor": [78,  60], "pivot": [78, 60],  "z": -1,
+                  "doc": "Right arm (viewer-right = unit's left shoulder, the weapon-holding one in our convention)."},
+    "leg_left":  {"parent": "torso",     "anchor": [56, 110], "pivot": [56, 110], "z":  1},
+    "leg_right": {"parent": "torso",     "anchor": [72, 110], "pivot": [72, 110], "z": -1},
+    "weapon":    {"parent": "arm_right", "anchor": [78, 80],  "pivot": [78, 60],  "z":  2,
+                  "doc": "Weapon attached to right hand. pivot = where weapon connects to hand (so it follows hand rotation). anchor = visual center of weapon sprite."}
+  },
+
+  "animations": {
+    "idle": {
+      "duration": 2.0,
+      "loop": true,
+      "fps_hint": 4,
+      "doc": "Slow breathing bob. Torso shifts down 2px at the half cycle, returns. Limbs static.",
+      "tracks": {
+        "torso.y_offset": [
+          [0.0,  0.0],
+          [1.0, -2.0],
+          [2.0,  0.0]
+        ]
+      }
+    },
+
+    "walk": {
+      "duration": 0.5,
+      "loop": true,
+      "fps_hint": 8,
+      "doc": "Marching: legs swing ±15°, arms counter-swing ±10°.",
+      "tracks": {
+        "leg_left.rotation": [
+          [0.0,  -15.0],
+          [0.25,  15.0],
+          [0.5,  -15.0]
+        ],
+        "leg_right.rotation": [
+          [0.0,   15.0],
+          [0.25, -15.0],
+          [0.5,   15.0]
+        ],
+        "arm_left.rotation": [
+          [0.0,   10.0],
+          [0.25, -10.0],
+          [0.5,   10.0]
+        ],
+        "arm_right.rotation": [
+          [0.0,  -10.0],
+          [0.25,  10.0],
+          [0.5,  -10.0]
+        ],
+        "torso.y_offset": [
+          [0.0,  0.0],
+          [0.125, -1.0],
+          [0.25,  0.0],
+          [0.375, -1.0],
+          [0.5,   0.0]
+        ]
+      }
+    },
+
+    "attack": {
+      "duration": 0.6,
+      "loop": false,
+      "fps_hint": 6,
+      "doc": "Sword swing: windup back (-100° at 0.2s), peak forward (-30° at 0.35s), recover. Torso lunges forward.",
+      "tracks": {
+        "arm_right.rotation": [
+          [0.0,    0.0],
+          [0.2, -100.0],
+          [0.35, -30.0],
+          [0.6,    0.0]
+        ],
+        "weapon.rotation": [
+          [0.0,    0.0],
+          [0.2,  -30.0],
+          [0.35,  30.0],
+          [0.6,    0.0]
+        ],
+        "torso.x_offset": [
+          [0.0,  0.0],
+          [0.2, -3.0],
+          [0.35, 5.0],
+          [0.6,  0.0]
+        ]
+      }
+    },
+
+    "death": {
+      "duration": 1.0,
+      "loop": false,
+      "fps_hint": 4,
+      "doc": "Body falls forward (rotation +75°), drops 16px. Weapon flies off (-180° spin).",
+      "tracks": {
+        "torso.rotation": [
+          [0.0,   0.0],
+          [0.5,  30.0],
+          [1.0,  75.0]
+        ],
+        "torso.y_offset": [
+          [0.0,  0.0],
+          [0.5,  8.0],
+          [1.0, 16.0]
+        ],
+        "weapon.rotation": [
+          [0.0,    0.0],
+          [0.3,  -90.0],
+          [1.0, -180.0]
+        ]
+      }
+    }
+  }
+}

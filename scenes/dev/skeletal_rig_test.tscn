@@ -1,0 +1,51 @@
+[gd_scene load_steps=3 format=3 uid="uid://crigtest1234"]
+
+[ext_resource type="Script" path="res://scenes/dev/skeletal_rig_test.gd" id="1_test"]
+[ext_resource type="Script" path="res://scripts/units/skeletal_unit_rig.gd" id="2_rig"]
+
+[node name="SkeletalRigTest" type="Node2D"]
+script = ExtResource("1_test")
+
+[node name="Background" type="ColorRect" parent="."]
+offset_left = 0.0
+offset_top = 0.0
+offset_right = 1920.0
+offset_bottom = 1080.0
+color = Color(0.13, 0.15, 0.18, 1)
+
+[node name="GroundLine" type="Line2D" parent="."]
+points = PackedVector2Array(160, 700, 1760, 700)
+width = 2.0
+default_color = Color(0.45, 0.45, 0.5, 1)
+
+[node name="RigHolder" type="Node2D" parent="."]
+position = Vector2(960, 700)
+scale = Vector2(3, 3)
+
+[node name="Rig" type="Node2D" parent="RigHolder"]
+script = ExtResource("2_rig")
+rig_path = "res://data/rigs/human_basic_v1.json"
+auto_play_idle = true
+race = ""
+unit_id = ""
+debug_draw = true
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="StatusLabel" type="Label" parent="UI"]
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 800.0
+offset_bottom = 80.0
+theme_override_colors/font_color = Color(0.95, 0.95, 0.6, 1)
+theme_override_font_sizes/font_size = 32
+text = "(loading)"
+
+[node name="HintLabel" type="Label" parent="UI"]
+offset_left = 24.0
+offset_top = 1020.0
+offset_right = 1900.0
+offset_bottom = 1070.0
+theme_override_colors/font_color = Color(0.7, 0.7, 0.75, 1)
+theme_override_font_sizes/font_size = 24
+text = "(hint)"
