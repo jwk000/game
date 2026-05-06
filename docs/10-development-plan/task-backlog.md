@@ -37,6 +37,32 @@
 
 **测试覆盖**：16 GUT 单元测试通过（damage matrix / armor reduction / .tres 加载 / DPS / validation / 集成伤害计算）。
 
+### M1 状态：T100/T101/T102/T103.1/T103.2 完成 + T021/T006 解锁
+
+| Task | 状态 | 交付版本 | 说明 |
+|---|---|---|---|
+| T021 Android 真机部署 | ✅ | v0.0.1 | Honor 80 5v5 战斗 19.6s/defeat/10 deaths |
+| T006 APK 构建链 | ✅ | v0.0.1 | tools/android/build_and_deploy.sh |
+| T100 寻路系统 | ✅ | v0.0.1 | 7 子任务：HexGrid/A*/FlowField/Boids/MovementCtrl/Debug |
+| T101 攻击表现 + 伤害结算 | ✅ | v0.0.2 | 5 模块：Projectile/Payload/SplashResolver/MeleeSwing/AttackResolver |
+| T102 8 单位数据 | ✅ | v0.0.1 | resources/units/human/h{1..8}*.tres |
+| T103.1 8 张基准参考图 | ✅ | v0.0.2 | art/_references/units/h{1..8}_*_ref_v1.png |
+| T103.2 80 张动作帧 | ✅ | v0.0.3 | art/units/human/h{1..8}_*_{idle,walk_0..3,attack_0..3,death}.png |
+| T104 英雄系统 | ⏸️ | - | 待 T110/T111 完成后解锁 |
+| T110 Ability 运行时 | 🚧 | v0.0.3 (planned) | AbilityInstance + AbilityRegistry + signals |
+| T111 Buff 运行时 | 🚧 | v0.0.3 (planned) | BuffInstance + BuffManager + UnitBase 集成 |
+| T112 Buff/Ability .tres 资源 | 🚧 | v0.0.3 (planned) | 13 buff + 13 ability，按 docs/06-combat-skills §6.4.5 |
+| T113 战斗特效 | ⏸️ | - | 待 T101 已完成，可并行启动 |
+| T120-T123 战斗 UX | ⏸️ | - | 依赖 T110/T111 |
+| T130-T132 Quality Gate | ⏸️ | - | 测试关 + 调优 + 验收 |
+
+**测试覆盖**：201 GUT 单元测试通过 / 2406 asserts / 0.911s（v0.0.2）。
+
+**已交付版本**：
+- v0.0.1（commit `69556e7`）：M0 完整 + M1 部分（寻路 + 数据 + APK + 真机）
+- v0.0.2（commit `3b58f89`）：T101 攻击表现 + T103.1 参考图 + 模拟器里程碑验收
+- v0.0.3（in-progress）：T103.2 完成 + T110/T111/T112 进行中
+
 ---
 
 ## 1. 任务包格式（统一模板）
@@ -224,15 +250,23 @@ T102  实现 8 个人族兵种 Resource 数据
   Skills:   []
   Category: quick
 
-T103  实现 8 个人族兵种动画 + 占位美术
-  Owner:    Pixel Artist
-  Inputs:   02-art-style 风格规范
-  Outputs:  art/units/human/ 含 8 单位 × 4 动作 = 32 套占位 sprite
-            （MVP 可用 itch.io 临时占位）
-  Depends:  T102
-  Effort:   16-24 小时（外包/购买）
+T103  实现 8 个人族兵种动画 (拆分为 T103.1 基准参考图 + T103.2 动作帧)
+  Owner:    AI Pixel Artist (animal-mediakit)
+  Inputs:   02-art-style 风格规范 + docs/art-prompt-library.md
+  Outputs:
+    T103.1: art/_references/units/h{1..8}_*_ref_v1.png × 8       (基准参考图)
+    T103.2: art/units/human/h{1..8}_*_{idle,walk_0..3,attack_0..3,death}.png × 80
+            (8 单位 × 10 帧：idle×1 + walk×4 + attack×4 + death×1)
+            + scripts/gen_human_anim_frames.py (可复用批量生成器)
+            + art/units/human/_logs/t103_2_summary.json (visual-QA 评分)
+  Depends:  T102 (单位数据)
+  Effort:   T103.1 实测 ~2 小时 wall-time + T103.2 实测 ~40min wall-time
+  Cost:     ¥0 (gemini-3.1-flash-image-preview free tier)
   Skills:   [animal-mediakit]
   Category: visual-engineering
+  Status:   T103.1 完成 (v0.0.2) · T103.2 完成 (v0.0.3)
+  Notes:    backlog 原计划 "32 套占位 sprite"；实际产出 80 帧 (含 walk/attack 4-frame
+            cycle)，超出原计划 2.5×。原计划 "itch.io 临时占位" 未使用，全部 AI 自研生成。
 
 T104  英雄系统（圣骑士 4 技能 + 大法师 4 技能）
   Owner:    Gameplay Engineer
@@ -247,33 +281,47 @@ T104  英雄系统（圣骑士 4 技能 + 大法师 4 技能）
 ### M1.2 技能 + Buff 系统
 
 ```
-T110  Ability System 框架（基于 gameplay-attributes-system 插件）
+T110  Ability System 运行时（自研，无插件依赖）
   Owner:    Lead Architect
-  Inputs:   06-skills-buffs/README.md
-  Outputs:  scripts/abilities/ability_base.gd + Cost/Cooldown/Range
-  Depends:  T012, T101
+  Inputs:   docs/06-combat-skills/README.md §6.3 + scripts/abilities/ability_data.gd (M0 已存在)
+  Outputs:  scripts/abilities/ability_instance.gd  (运行时 instance, 持 ability_data 引用)
+            scripts/abilities/ability_registry.gd (per-unit ability 集合 + cooldown 状态)
+            EventBus signals: ability_cast(unit, ability_id, target),
+                              ability_failed(unit, ability_id, reason)
+  Depends:  T101 (战斗系统)
   Effort:   12-18 小时
   Skills:   []
   Category: ultrabrain
+  Notes:    原计划引用 'gameplay-attributes-system' 插件，实际未使用 (该插件未安装且
+            自研更简单)。AbilityData (Resource) 在 M0 阶段已实现 (139 行)。
 
 T111  Buff/Debuff 系统
   Owner:    Lead Architect
-  Inputs:   T110
-  Outputs:  scripts/buffs/buff_base.gd
-            支持 stack / duration / tick / on_apply / on_remove
+  Inputs:   T110 + docs/06-combat-skills/README.md §6.4
+  Outputs:  scripts/buffs/buff_instance.gd  (运行时 instance, 持 buff_data 引用)
+            scripts/buffs/buff_manager.gd   (per-unit buff 集合 + tick 调度)
+            UnitBase 集成 (替换 _active_buffs 占位 Array)
+            EventBus signals: buff_applied/buff_removed/buff_stack_changed
   Depends:  T110
   Effort:   10-14 小时
   Skills:   []
   Category: ultrabrain
+  Notes:    BuffData (Resource) 在 M0 阶段已实现 (120 行)，含 same_source_rule /
+            diff_source_rule / 11 类 control flag / dispel 标志。
 
-T112  实现 30+ Buff 类型 Resource
+T112  实现 Buff 类型 Resource (.tres)
   Owner:    Gameplay Designer
-  Inputs:   T111 + 06-skills-buffs 列表
-  Outputs:  resources/buffs/*.tres × 30+
+  Inputs:   T111 + docs/06-combat-skills/README.md §6.4.1 (11 类 buff 分类)
+  Outputs:  resources/buffs/*.tres × ~20-25
+            (按文档分类 11 类 × 1-3 实例/类 = 估 20-25 个具体 buff_id)
+            buff 清单见 docs/06-combat-skills/README.md §6.4.5 (待新增)
   Depends:  T111
-  Effort:   8-12 小时
+  Effort:   6-10 小时 (实际数量按文档锁定)
   Skills:   []
   Category: unspecified-low
+  Notes:    backlog 原写 "30+" 偏高且无依据；按 GDD §6.4.1 + §6.8 战斗示例提到的
+            buff 名 + 8 兵种主动技能附带 buff，实际可数到 20-25 个。最终数量以
+            T112 起步前更新的 docs/06-combat-skills/README.md §6.4.5 列表为准。
 
 T113  战斗特效系统（粒子 / 镜头震屏 / 击中感）
   Owner:    VFX Artist

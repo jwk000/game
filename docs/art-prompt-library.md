@@ -77,33 +77,62 @@ Style reference: Stardew Valley, Songs of Conquest, Tiny Rogues.
 └─────────────────────────────────────┘
 ```
 
-### 2.2 命令模板
+### 2.2 命令模板（截至 v0.0.3 已验证）
+
+> **模型选择**：`gemini/gemini-3.1-flash-image-preview` （免费层、稳定可用）。
+> 历史背景：项目最初计划用 `openai/gpt-image-2`，但 animal-gateway 上该模型无健康部署，
+> 用户已授权切换到 gemini。T103.1（8 张参考图）+ T103.2（80 张动作帧）均用此模型。
+>
+> **Edit 端点已知问题**（截至 v0.0.3）：`animal-mediakit generate edit` 对所有 gemini
+> 变体均返回 HTTP 500（gateway 上游 bug）。在 fix 之前，**所有"基于参考图派生"
+> 的工作流必须改为 generate image + 风格描述法**：
+>
+> 1. 用 `animal-mediakit analyze` 让 vision 模型读基准图、提取角色描述（盔甲色、武器、坐骑等）
+> 2. 把这段描述拼进 prompt，每张派生图都包含同一段描述（保证角色一致性）
+> 3. 仍然必须强制白底 → imagemagick 后处理转 alpha + trim
+>
+> 这个 workaround 已经在 `scripts/gen_human_anim_frames.py` 中固化，可参考。
 
 ```bash
-# Step 1: 生成基准参考图
+# Step 1: 生成基准参考图（gemini，纯文生图）
 animal-mediakit generate image \
-  "$STYLE_PREAMBLE_PIXEL_HUMAN, 民兵 (militia), 站立正面, 中性表情, 左上 45° 单一光源, 透明背景" \
-  --model openai/gpt-image-2 \
-  --quality medium \
-  --background transparent \
+  "$STYLE_PREAMBLE_PIXEL_HUMAN, 民兵 (militia), 站立正面, 中性表情, 左上 45° 单一光源, 白色背景" \
+  --model gemini/gemini-3.1-flash-image-preview \
   -o /Users/happyelements/game/art/_references/units/militia_ref_v1.png
 
-# Step 2: 用基准图生成站立帧
-animal-mediakit generate image \
-  "Generate idle stance frame for the character in the reference image, slight breathing animation pose" \
-  --model openai/gpt-image-2 \
-  --quality medium \
-  --background transparent \
-  -o /Users/happyelements/game/art/units/human/militia_idle.png
+# Step 2a: 让 vision 提取参考图的角色描述（用于后续派生）
+animal-mediakit analyze \
+  /Users/happyelements/game/art/_references/units/militia_ref_v1.png \
+  --prompt "Describe this character in detail: armor color, weapon type, helmet, mount if any. 2-3 short sentences in English."
 
-# 注意：openai/gpt-image-2 的 generate edit 才支持引用图，generate image 不直接支持
-# 推荐：用 generate edit + 基准图作为输入图
+# Step 2b: 用提取出的描述生成派生帧（每张派生图都拼上同一段角色描述）
+CHAR_DESC="A young squire in light leather armor with a steel helmet, holding a single-handed sword and small round shield..."
+animal-mediakit generate image \
+  "$STYLE_PREAMBLE_PIXEL_HUMAN, $CHAR_DESC, walking pose mid-stride right leg forward sword in motion, plain white background" \
+  --model gemini/gemini-3.1-flash-image-preview \
+  -o /Users/happyelements/game/art/units/human/militia_walk_0.png
+
+# Step 3: 后处理（白底 → alpha + 裁剪到角色边界）
+magick \
+  /Users/happyelements/game/art/units/human/militia_walk_0.png \
+  -fuzz 8% -transparent white -trim +repage \
+  /Users/happyelements/game/art/units/human/militia_walk_0.png
+
+# Step 4: 视觉 QA（gemini-2.5-flash 评分）
+animal-mediakit analyze \
+  /Users/happyelements/game/art/units/human/militia_walk_0.png \
+  --prompt "Score 1-5: (a) does this match the reference character? (b) is the action pose correct? (c) is background clean? Return JSON {character_match, pose_match, background_clean, overall}."
+```
+
+#### 当 generate edit 修复后的回退方案
+
+```bash
+# 注意：截至 v0.0.3 此命令仍 500，记录在此供 gateway 修复后启用
 animal-mediakit generate edit \
   /Users/happyelements/game/art/_references/units/militia_ref_v1.png \
   --prompt "Same character, walking pose, right leg forward, sword in motion, transparent background" \
-  --model openai/gpt-image-2 \
-  --quality medium \
-  -o /Users/happyelements/game/art/units/human/militia_walk.png
+  --model gemini/gemini-3.1-flash-image-preview \
+  -o /Users/happyelements/game/art/units/human/militia_walk_0.png
 ```
 
 ### 2.3 文件命名规范
@@ -445,13 +474,16 @@ top-down view, {地形}:
 ## 10. 调试技巧（生成失败时）
 
 ### 问题：风格不统一
-- 用 `--model openai/gpt-image-2` 比 gemini 更稳定
+- 截至 v0.0.3 默认模型为 `gemini/gemini-3.1-flash-image-preview`（项目唯一可用图像生成模型）
 - 在 prompt 末尾加 `Match the exact style and colors of the reference image strictly.`
-- 用 `generate edit` 而非 `generate image`，传基准图作为输入
+- 用 vision (`animal-mediakit analyze`) 先把基准图描述提取出来，再拼进 prompt
+- `generate edit` 端点截至 v0.0.3 仍 500，gateway 修复后再切回 reference-input 工作流
 
 ### 问题：背景不透明
-- 必须显式加 `--background transparent`（仅 gpt-image-2 支持）
-- prompt 中加 `transparent PNG background, alpha channel`
+- gemini 不支持 `--background transparent`（无视该参数，仍出 RGB JPEG/PNG）
+- 唯一可靠方法：prompt 强制 "plain white background"，imagemagick 后处理：
+  `magick INPUT -fuzz 8% -transparent white -trim +repage OUTPUT`
+- 如果角色本身有白色（如银甲），fuzz 调小到 3%，并在生成时强调 "off-white #f0f0f0 background"
 
 ### 问题：尺寸不对
 - 在 prompt 中明确写 `32x32 sprite size, no margins, no padding`

@@ -158,6 +158,77 @@
 - 史诗装备：多属性 + 主动技能 + 战斗加成
 - 传奇装备：稀有 Buff（如「死亡免疫 1 次」）
 
+### 6.4.5 v0.0.3 (M1.2) 实现 buff 清单
+
+> 本节为 **T112 实施依据**。每个 buff 一个 `.tres` 文件，存于 `resources/buffs/`。
+> 数量按种族分批（v0.0.3 = Iron Pact 铁誓人族 MVP）。
+> 后续追加兽族/亡灵族 buff 时，本表会持续扩展。
+
+#### v0.0.3 铁誓人族 buff 资源（13 项）
+
+| # | buff_id | 类别 | 来源 | 数值 | 持续 | 叠加规则 |
+|---|---|---|---|---|---|---|
+| 1 | `buff_charge_speed` | Haste | H5 银甲骑士 - 冲锋 | 移速 ×1.5 | 1.5s | TAKE_MAX |
+| 2 | `buff_charge_first_strike` | Amplify | H5 银甲骑士 - 冲锋（首击）| 下次伤害 +30 (flat) | 1 hit / 1.5s | IGNORE |
+| 3 | `debuff_slow_arcane` | Slow | H4 女巫 - 减速术 | 移速 ×0.6 | 8s | TAKE_MAX |
+| 4 | `debuff_stun_storm_hammer` | Stun | H7 狮鹫骑士 - 风暴之锤 | 控制 | 2s | TAKE_MAX |
+| 5 | `aura_holy_protection` | Reduction | H8 圣骑士长 - 圣盾光环 | 受伤 ×0.85 (5 格半径) | 永久（光环）| TAKE_MAX |
+| 6 | `aura_devotion` | Armor | Duke W - 虔诚光环 | +1/+2/+3 护甲 (5 格) | 永久（光环）| TAKE_MAX |
+| 7 | `buff_divine_shield` | Invuln | Duke E - 神圣之盾 | 完全免疫伤害（不能攻击）| 5/8/12s | TAKE_MAX |
+| 8 | `buff_lightning_shield` | Aura DoT | Magus W - 闪电护盾 | 每秒对 1 格内敌人 30 法伤 | 15s | REFRESH |
+| 9 | `passive_spell_empower` | Multiplier | Magus E - 强化法术 | 法伤 ×1.1/×1.2/×1.3 | 永久（被动）| - |
+| 10 | `debuff_tempest_storm` | DoT (AoE) | Magus R - 暴风雨 | 每秒 60 伤害 (5 格圆) | 8s | STACK_INSTANCES |
+| 11 | `buff_dispel_immunity_marker` | Marker | 通用 - 反魔法盾 | 5-12s 内免疫法术 | 5-12s | REFRESH |
+| 12 | `buff_potion_cleanse_marker` | Marker | 通用 - 解控药水 | 单局 1 次，移除 debuff | 瞬时 | - |
+| 13 | `buff_death_immunity` | Status | 装备稀有 - 死亡免疫 | 阵亡时回 1 HP，单局 1 次 | 永久（被动）| - |
+
+**计数**：13 个 buff_id，覆盖 GDD §6.4.1 全部 11 个分类（Haste/Slow/Stun/Silence/Amplify/Armor/DOT/HOT/Shield/Invuln/Stealth）中的 8 个分类（Silence/HOT/Stealth 留给后续兽族/亡灵族补齐）。
+
+> **注**：T101 已实现的 melee/ranged/splash **攻击** 不通过 buff 系统（直接走 AttackResolver）。Buff 仅承载"持续效果"。
+
+#### v0.0.3 铁誓人族 ability 资源清单（10 项）
+
+> 本节为 **T110 实施依据**。每个 ability 一个 `.tres` 文件，存于 `resources/abilities/iron_pact/`。
+
+| # | ability_id | slot | 拥有者 | 类型 | CD | MP |
+|---|---|---|---|---|---|---|
+| 1 | `priest_heal` | UNIT_SPECIAL | H3 战地牧师 | 主动单体治疗 | 8s | 50 |
+| 2 | `sorceress_slow` | UNIT_SPECIAL | H4 女巫 | 主动单体减速 | 12s | 60 |
+| 3 | `silver_knight_charge` | UNIT_SPECIAL | H5 银甲骑士 | 被动开战触发 | - | - |
+| 4 | `gryphon_storm_hammer` | UNIT_SPECIAL | H7 狮鹫骑士 | 主动单体爆发 | 30s | 80 |
+| 5 | `crusader_holy_aura` | UNIT_SPECIAL | H8 圣骑士长 | 被动光环 | - | - |
+| 6 | `duke_holy_light` | HERO_Q | Duke | 主动单体治疗 | 8s | 65 |
+| 7 | `duke_devotion_aura` | HERO_W | Duke | 被动光环 | - | - |
+| 8 | `duke_divine_shield` | HERO_E | Duke | 主动自身无敌 | 35s | 75 |
+| 9 | `duke_resurrection` | HERO_R | Duke | 主动复活 | 240s | 250 |
+| 10 | `magus_chain_lightning` | HERO_Q | Magus | 主动多目标弹射 | 9s | 75 |
+| 11 | `magus_lightning_shield` | HERO_W | Magus | 主动自身光环 | 8s | 50 |
+| 12 | `magus_spell_empower` | HERO_E | Magus | 被动法伤增强 | - | - |
+| 13 | `magus_tempest` | HERO_R | Magus | 主动 AoE 持续 | 200s | 200 |
+
+**计数**：13 个 ability_id（5 兵种特殊 + 8 英雄技能）。注意 H1 Squire / H2 Longbow / H6 Catapult 无主动技能，故仅 5 个兵种特殊（不是 8 个）。
+
+#### v0.0.3 实现优先级（开发参考）
+
+```
+T110 阶段实现顺序：
+  1. AbilityInstance 框架（含 cooldown / mp_check / target validation）
+  2. AbilityRegistry per-unit 集合
+  3. 先把 Catapult.splash 接到 ability 框架（已存在的功能可复用）
+  4. 再实现 priest_heal + sorceress_slow + gryphon_storm_hammer 验证主动技能链路
+  5. 被动 ability（charge / aura）放在 T110 后期或 T111 之后
+
+T111 阶段实现顺序：
+  1. BuffInstance 框架（duration / tick / on_apply / on_remove）
+  2. BuffManager per-unit 集合（含 GDD §6.4.2 四种叠加规则）
+  3. UnitBase 接入：buff 修改 attack_speed / move_speed / damage_taken_multiplier 等
+  4. dispel / cleanse 通用机制
+
+T112 阶段实现顺序：
+  1. 13 个 buff_*.tres + 13 个 ability_*.tres
+  2. 把 .tres 挂到 8 个 unit_data 的 abilities 字段（H1/H2/H6 三个 unit 留空）
+```
+
 ---
 
 ## 6.5 战斗节奏与触发模型
