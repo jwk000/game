@@ -63,6 +63,10 @@ var _last_goal_hex: Vector2i = Vector2i(-9999, -9999)
 ##
 ## Returns Vector2.ZERO if no target. Caller assigns to CharacterBody2D.velocity
 ## and calls move_and_slide().
+##
+## `world_origin` is the world-space pixel position of axial coord (0, 0) on
+## the TerrainMap. Used to translate between unit world positions and hex
+## indices. Defaults to Vector2.ZERO so existing tests still work.
 func compute_velocity(
 	self_pos: Vector2,
 	self_vel: Vector2,
@@ -76,6 +80,7 @@ func compute_velocity(
 	neighbours: Array,    # for boids
 	obstacles: Array,     # for boids (static, e.g. building positions)
 	tile_size: float = HexGrid.DEFAULT_TILE_SIZE,
+	world_origin: Vector2 = Vector2.ZERO,
 ) -> Vector2:
 	# No target → stop.
 	if target_pos == null:
@@ -89,7 +94,7 @@ func compute_velocity(
 	var seek_pt: Vector2 = tgt
 	if tmap != null and pathfinder != null:
 		seek_pt = _update_path_and_get_waypoint(
-			self_pos, tgt, dt, tmap, pathfinder, move_type, tile_size)
+			self_pos, tgt, dt, tmap, pathfinder, move_type, tile_size, world_origin)
 
 	# Compute boids-shaped force toward waypoint.
 	if boids != null:
@@ -128,12 +133,15 @@ func _update_path_and_get_waypoint(
 	pathfinder: HexPathfinder,
 	move_type: GameEnums.MoveType,
 	tile_size: float,
+	world_origin: Vector2 = Vector2.ZERO,
 ) -> Vector2:
 	_repath_timer += dt
 
-	# Convert positions to hex.
-	var self_hex: Vector2i = HexGrid.pixel_to_axial_static(self_pos, tile_size)
-	var goal_hex: Vector2i = HexGrid.pixel_to_axial_static(target_pos, tile_size)
+	# Convert positions to hex (subtract origin offset first).
+	var self_hex: Vector2i = HexGrid.pixel_to_axial_static(
+		self_pos - world_origin, tile_size)
+	var goal_hex: Vector2i = HexGrid.pixel_to_axial_static(
+		target_pos - world_origin, tile_size)
 
 	# Repath if: timer expired, no path yet, or goal moved to a new hex.
 	var should_repath: bool = (
@@ -157,7 +165,8 @@ func _update_path_and_get_waypoint(
 
 	# Advance cursor if we've reached current waypoint.
 	while path_cursor < path.size():
-		var wp_world: Vector2 = HexGrid.axial_to_pixel_static(path[path_cursor], tile_size)
+		var wp_world: Vector2 = HexGrid.axial_to_pixel_static(
+			path[path_cursor], tile_size) + world_origin
 		if self_pos.distance_to(wp_world) > WAYPOINT_REACH_PX:
 			break
 		path_cursor += 1
@@ -166,7 +175,8 @@ func _update_path_and_get_waypoint(
 	if path_cursor >= path.size():
 		return target_pos
 
-	return HexGrid.axial_to_pixel_static(path[path_cursor], tile_size)
+	return HexGrid.axial_to_pixel_static(
+		path[path_cursor], tile_size) + world_origin
 
 
 # ─── Debug ───────────────────────────────────────────────────────────────────

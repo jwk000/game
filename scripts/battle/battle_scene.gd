@@ -58,14 +58,26 @@ var _battle_id: String = ""
 var _battle_active: bool = false
 var _result: String = ""  # "victory" / "defeat" / ""
 
-# ─── Pathfinding Context (T100.6) ────────────────────────────────────────────
+# ─── Pathfinding Context (T100.6 / T100.7) ──────────────────────────────────
 # Public properties — UnitBase reads these via Object.get() once context is
-# registered (group "battle_scene"). Default: 30×30 grass map (no obstacles).
-# T100.7 will add real terrain layout per scenario.
+# registered (group "battle_scene"). Default: 30×30 grass map with origin
+# centered on world (0,0) so the field straddles negative + positive coords.
 
 var terrain_map: TerrainMap = null
 var pathfinder: HexPathfinder = null
 var boids: BoidsSteering = null
+
+## World position of axial coord (0, 0). Default chosen to roughly center a
+## 30×30 hex grid (tile_size=32) on the world origin given anchors at ±380.
+## With pointy-top hexes:
+##   axial (15, 15) at (0,0) origin = pixel (15*32*sqrt(3) + 7.5*32*sqrt(3), 15*48)
+##                                  ≈ (1247, 720). So origin offset to center =
+##                                  (-624, -360).
+## We use slightly tighter offset to fit screen bounds.
+@export var world_origin: Vector2 = Vector2(-624.0, -360.0)
+
+## Debug overlay (hex grid visualization). F1 toggles visibility at runtime.
+var _terrain_overlay: TerrainOverlay = null
 
 
 ## Used by UnitBase to gather neighbours for boids steering.
@@ -125,6 +137,32 @@ func _init_pathfinding_context() -> void:
 	# Register so UnitBase can find us via get_first_node_in_group.
 	add_to_group("battle_scene")
 
+	# T100.7: Place a few obstacles to demonstrate path-finding visually.
+	# A row of mountains in the middle of the field that ground units must
+	# detour around. Flying units (Gryphon) cross unimpeded.
+	# Map is 30×30 with origin at world (-624, -360), tile_size=32.
+	# Middle column is q=15. Place mountains q=15 r=8..21 (leaves gaps).
+	for r in range(8, 22):
+		terrain_map.set_terrain(Vector2i(15, r), GameEnums.TerrainType.MOUNTAIN)
+	# A small lake (water) on the lower flank.
+	for q in range(10, 14):
+		for r in range(22, 26):
+			terrain_map.set_terrain(Vector2i(q, r), GameEnums.TerrainType.WATER)
+	# A patch of forest (slow but passable) on the upper flank.
+	for q in range(17, 22):
+		for r in range(4, 8):
+			terrain_map.set_terrain(Vector2i(q, r), GameEnums.TerrainType.FOREST)
+
+	# Build the debug overlay node (hidden by default; F1 toggles).
+	_terrain_overlay = TerrainOverlay.new()
+	_terrain_overlay.tmap = terrain_map
+	_terrain_overlay.tile_size = HexGrid.DEFAULT_TILE_SIZE
+	_terrain_overlay.position = world_origin
+	_terrain_overlay.visible = false  # off by default; F1 to toggle
+	# Add behind the units so it doesn't obscure them.
+	add_child(_terrain_overlay)
+	move_child(_terrain_overlay, 0)
+
 
 func _exit_tree() -> void:
 	# Defensive disconnect (in case ResetScene didn't run cleanly).
@@ -137,6 +175,13 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("ui_cancel"):
 		_on_back_to_menu_pressed()
+
+	# F1 toggles the debug terrain overlay (T100.7).
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k: InputEventKey = event as InputEventKey
+		if k.keycode == KEY_F1 and _terrain_overlay != null:
+			_terrain_overlay.visible = not _terrain_overlay.visible
+			print("[BattleScene] Terrain overlay: %s" % ("ON" if _terrain_overlay.visible else "OFF"))
 
 
 # ─── Battle Setup ────────────────────────────────────────────────────────────

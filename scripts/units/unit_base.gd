@@ -267,10 +267,14 @@ func _tick_movement(delta: float) -> void:
 	var tmap: TerrainMap = null
 	var pathfinder: HexPathfinder = null
 	var boids: BoidsSteering = null
+	var world_origin: Vector2 = Vector2.ZERO
 	if _battle_scene != null:
 		tmap = _battle_scene.get("terrain_map") as TerrainMap
 		pathfinder = _battle_scene.get("pathfinder") as HexPathfinder
 		boids = _battle_scene.get("boids") as BoidsSteering
+		var wo_var: Variant = _battle_scene.get("world_origin")
+		if wo_var is Vector2:
+			world_origin = wo_var
 
 	velocity = _movement_ctrl.compute_velocity(
 		global_position,
@@ -284,6 +288,8 @@ func _tick_movement(delta: float) -> void:
 		data.move_type,
 		neighbours,
 		obstacles,
+		HexGrid.DEFAULT_TILE_SIZE,
+		world_origin,
 	)
 	move_and_slide()
 
