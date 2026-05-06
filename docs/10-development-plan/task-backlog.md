@@ -56,12 +56,20 @@
 | T120-T123 战斗 UX | ⏸️ | - | 依赖 T110/T111 |
 | T130-T132 Quality Gate | ⏸️ | - | 测试关 + 调优 + 验收 |
 
-**测试覆盖**：201 GUT 单元测试通过 / 2406 asserts / 0.911s（v0.0.2）。
+**测试覆盖**：316 GUT 单元测试通过 / 2781 asserts / 0.907s（v0.0.3）。
 
 **已交付版本**：
 - v0.0.1（commit `69556e7`）：M0 完整 + M1 部分（寻路 + 数据 + APK + 真机）
 - v0.0.2（commit `3b58f89`）：T101 攻击表现 + T103.1 参考图 + 模拟器里程碑验收
-- v0.0.3（in-progress）：T103.2 + T110 + T111 + T112 全部完成 ✅，待集成验收 + RELEASE_NOTES + 模拟器里程碑
+- v0.0.3（commit `e344497`）：T103.2 + T110 + T111 + T112 + Effect 解析 + Auto-Cast AI + 模拟器里程碑（v003 截图 11 张 / 5v5 victory 27.4s / 0 友军阵亡）
+
+### 已知外部 blocker（持续观察，未阻塞当前推进）
+
+| Blocker | 影响范围 | 状态 | 检查方式 |
+|---|---|---|---|
+| `animal-gateway /v1/images/edits` 不可用 | T103.2 之类需要 image-to-image 的美术迭代（v0.0.2 参考图作为 `--ref-image` 锚定动作帧） | gemini/gemini-3.1-flash-image-preview → **HTTP 500**（持续） · openai/gpt-image-2 → 400 · openai/gpt-image-1.5 → 404 | `animal-mediakit generate edit <img> --prompt ... --model gemini/gemini-3.1-flash-image-preview` |
+
+> 该 blocker 不阻塞当前 milestone：T103.2 已用纯文生图（generate image）产出 80 张动作帧；T113 sprite 集成不依赖 edit。如 v0.0.4 后期 sprite 一致性需要 edit pipeline，再统一处理。
 
 ---
 
