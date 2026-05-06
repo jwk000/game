@@ -363,6 +363,94 @@ func _tick_abilities(delta: float) -> void:
 	if abilities == null or abilities.size() == 0:
 		return
 	abilities.tick(delta)
+	_auto_cast_abilities()
+
+
+# ─── Minimal Auto-Cast AI (T112 demo) ────────────────────────────────────────
+# Simple "cast when ready, target is valid" policy. Picks the first matching
+# active ability and tries to cast it. NOT meant as the final ability AI —
+# T120 战斗 UX will replace this with proper threat-based decision making.
+# Keeps v0.0.3 demoable in the simulator without hand-scripted casts.
+
+func _auto_cast_abilities() -> void:
+	if abilities == null or abilities.size() == 0:
+		return
+	for ability_id in abilities.get_ability_ids():
+		var inst: AbilityInstance = abilities.get_ability(ability_id)
+		if inst == null or inst.data == null:
+			continue
+		# Passives are handled by their own logic (or by static aura ticking
+		# in T120). Active-only here.
+		if inst.data.is_passive:
+			continue
+		if not inst.is_ready():
+			continue
+		var tgt: Variant = _pick_auto_cast_target(inst.data)
+		if tgt == null and inst.data.target_type not in [
+				GameEnums.TargetType.SELF,
+				GameEnums.TargetType.NO_TARGET,
+				]:
+			continue  # need a target but none available
+		abilities.try_cast(ability_id, tgt)
+
+
+## Pick a target appropriate for an ability's target_type. Returns null if
+## no valid target found (caller should skip the cast).
+func _pick_auto_cast_target(d: AbilityData) -> Variant:
+	match d.target_type:
+		GameEnums.TargetType.SELF, GameEnums.TargetType.NO_TARGET:
+			return null  # caster-implicit; resolver handles SELF
+		GameEnums.TargetType.ENEMY:
+			# Use the unit's current_target if it's a live enemy in cast range.
+			if current_target != null and current_target.is_alive():
+				if _ability_in_cast_range(current_target, d):
+					return current_target
+			return null
+		GameEnums.TargetType.ALLY, GameEnums.TargetType.ALLY_INCLUDING_SELF:
+			# Heal lowest-HP-percent ally in cast range (or self if all healthy).
+			return _find_lowest_hp_ally(d)
+		_:
+			return null  # GROUND_POINT / ANY_UNIT not implemented
+
+
+func _ability_in_cast_range(target: UnitBase, d: AbilityData) -> bool:
+	if d.cast_range <= 0:
+		return true
+	# 1 tile = 32 px (matches AbilityInstance._within_cast_range_unit).
+	var range_px: float = float(d.cast_range) * 32.0
+	return distance_to_unit(target) <= range_px
+
+
+## Find the friendly UnitBase in cast range with the lowest HP percentage.
+## Returns self if no other ally needs healing more (or includes self per type).
+func _find_lowest_hp_ally(d: AbilityData) -> UnitBase:
+	_resolve_battle_context()
+	if _battle_scene == null:
+		# No scene context (headless): just heal self if HP < max.
+		if current_hp < data.max_hp \
+				and d.target_type == GameEnums.TargetType.ALLY_INCLUDING_SELF:
+			return self
+		return null
+	if not _battle_scene.has_method("get_all_live_units"):
+		return null
+	var units: Array = _battle_scene.call("get_all_live_units")
+	var best: UnitBase = null
+	var best_pct: float = 1.01  # so any non-full hp wins
+	for u in units:
+		if not (u is UnitBase):
+			continue
+		var ub: UnitBase = u as UnitBase
+		if not ub.is_alive() or ub.faction != faction:
+			continue
+		if ub == self and d.target_type == GameEnums.TargetType.ALLY:
+			continue  # exclude self for ALLY-only
+		if not _ability_in_cast_range(ub, d):
+			continue
+		var pct: float = float(ub.current_hp) / float(ub.data.max_hp)
+		if pct < best_pct and pct < 1.0:  # only heal wounded
+			best_pct = pct
+			best = ub
+	return best
 
 
 # ─── Buff Tick (T111) ────────────────────────────────────────────────────────
