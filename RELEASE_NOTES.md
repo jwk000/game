@@ -11,6 +11,155 @@
 
 ---
 
+## v0.0.2 — 攻击表现系统 + 铁誓基准美术参考集
+
+**交付日期**：2026-05-06
+**对应里程碑**：M1 部分（T101 + T103.1）
+**Git HEAD**：`e60833e`（2 个 commit：T101 + T103.1）
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+#### T101 攻击表现 + 伤害结算系统
+
+**核心：UnitBase 不再 instant-hit，改为通过 `AttackResolver` 调度到 3 种攻击表现路径之一。**
+
+- **`AttackResolver`**（dispatcher，scripts/battle/combat/attack_resolver.gd）
+  - 根据 `UnitData.attack_range` 和 `splash_radius` 路由到 melee / ranged / splash 三种路径
+  - 接受 host node 注入（默认 BattleScene），用于挂载视觉子节点；host=null 时降级为 headless 模式（适用于无 SceneTree 的单元测试）
+
+- **`Projectile`**（飞行投射物，scripts/battle/combat/projectile.gd）
+  - Node2D + `_physics_process` 驱动，800 px/s 默认速度
+  - 跟踪移动目标（target 还活着时持续重新瞄准；target 死亡则飞向最后已知位置）
+  - 命中阈值 8px / 最大寿命 5s（防卡死）
+  - **关键设计：在 `_on_hit` 内 self-resolve 伤害**（详见"已修复 bug"段）
+  - 占位视觉：4px 圆形 + 短拖尾（按伤害类型染色：黄=NORMAL / 白蓝=PIERCING / 紫=MAGIC / 橙=SIEGE）
+
+- **`SplashResolver`**（无状态 AoE 服务，scripts/battle/combat/splash_resolver.gd）
+  - `SplashResolver.resolve(center, radius_px, attacker_faction, attacker_data, candidates)` → `Array of [unit, dmg]`
+  - 派系敏感：只伤害 `faction != attacker_faction` 的单位（不会友伤）
+  - 跳过 dead/null/无效单位
+  - 半径边缘 `<=` 判定（包含正好在边界上的单位）
+  - 静态 helper `tiles_to_px(tiles)` 32 像素/格
+
+- **`MeleeSwing`**（近战挥击视觉，scripts/battle/combat/melee_swing.gd）
+  - 0.15s 短弧形 + 自动 `queue_free`
+  - 阵营染色：友军淡蓝 / 敌军橙红 / 中立白
+  - 摆放在 attacker–target 中点位置 + 朝向 target 旋转
+
+- **`ProjectilePayload`**（数据快照，RefCounted）
+  - 携带 `attacker / attacker_data / damage / attack_type / splash_radius / faction`
+  - 使 projectile 可以在 attacker 死亡后仍正确结算伤害
+
+#### EventBus 扩展
+
+- 新增信号 `unit_attacked(attacker, target, damage)` — M2 时给 SFX/VFX/震屏 hook 用
+- Signal 总数 **51 → 52**
+
+#### 已修复的 critical bug
+
+- **AttackResolver RefCounted 生命周期问题**：之前 `_on_ranged_hit` / `_on_splash_hit` 是 AttackResolver 的方法（通过 `proj.projectile_hit.connect(_on_ranged_hit.bind(target))` 绑定），但 AttackResolver 是 `UnitBase._perform_attack` 的局部 RefCounted，函数返回后立刻被 GC，projectile 命中时回调静默失败 → 远程/溅射伤害全丢失
+- **症状**：smoke test 战斗 94s 才结束、友军 0 阵亡、enemy 5 全灭（只有近战在打）
+- **修复**：把伤害结算下移到 `Projectile._on_hit`，payload 自带所有需要数据，不依赖 spawning resolver 存活
+- **回归验证**：smoke test 节奏从 94s/0死 回到 37s/1死（friendly Squire 阵亡，符合 enemy 远程现在真有伤害）
+
+#### T103.1 铁誓人族基准美术参考图
+
+- **8 张 PNG（1408×768 sRGB）**，用 animal-mediakit + `gemini/gemini-3.1-flash-image-preview` 生成
+- 命名规范 `{name}_ref_v{N}.png` 符合 `art/_references/README.md` 协议
+- vision QA 全部 **5/5 评分**（pixel art 风格 + 白底 + 中世纪奇幻一致性）
+- 用途：T103.2 动作帧生成时作为 `--ref-image` 输入，确保整套美术风格统一
+- 生成成本：¥0（Gemini 免费层）
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+#### 代码模块（5 个新文件，~370 行 GDScript）
+| 文件 | 行数 | 说明 |
+|---|---|---|
+| `scripts/battle/combat/projectile.gd` | 156 | 飞行投射物 + 自结算伤害 |
+| `scripts/battle/combat/projectile_payload.gd` | 27 | RefCounted 攻击数据快照 |
+| `scripts/battle/combat/splash_resolver.gd` | 59 | 无状态 AoE 服务 |
+| `scripts/battle/combat/melee_swing.gd` | 51 | 近战弧形视觉 |
+| `scripts/battle/combat/attack_resolver.gd` | 190 | 攻击路由调度器 |
+
+#### 单元测试（5 个新文件，47 个新测试）
+| 文件 | 测试数 | 关注点 |
+|---|---|---|
+| `tests/unit/test_projectile_payload.gd` | 5 | 默认/完整初始化、is_splash 边界 |
+| `tests/unit/test_splash_resolver.gd` | 13 | 半径/友军/dead/edge case |
+| `tests/unit/test_projectile.gd` | 11 | travel/旋转/命中/追踪/超时（含 2 lifetime-safety regression） |
+| `tests/unit/test_melee_swing.gd` | 5 | setup/lifecycle/draw |
+| `tests/unit/test_attack_resolver.gd` | 13 | melee/ranged/splash/headless 路径 |
+
+**测试总数**：154 → **201**（+47），全部通过
+
+#### 美术资产
+| 文件 | 尺寸 | 内容 |
+|---|---|---|
+| `art/_references/units/h1_squire_ref_v1.png` | 1408×768 | T1 轻装步兵 |
+| `art/_references/units/h2_longbow_ref_v1.png` | 1408×768 | 长弓手（双视图） |
+| `art/_references/units/h3_field_priest_ref_v1.png` | 1408×768 | 战地祭司（三视图） |
+| `art/_references/units/h4_sorceress_ref_v1.png` | 1408×768 | 魔法师（双视图） |
+| `art/_references/units/h5_silver_knight_ref_v1.png` | 1408×768 | T2 银甲骑士（骑乘） |
+| `art/_references/units/h6_catapult_ref_v1.png` | 1408×768 | 投石车（带白狮蓝旗） |
+| `art/_references/units/h7_gryphon_rider_ref_v1.png` | 1408×768 | T3 狮鹫骑士 |
+| `art/_references/units/h8_crusader_captain_ref_v1.png` | 1408×768 | T3 十字军队长 |
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+#### 测试自动化
+- **`godot --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests/unit -gexit`** — 全部 201 单元测试通过 ~0.9s
+- **`godot --headless --script res://tests/smoke/battle_smoke.gd`** — 5v5 战斗冒烟，victory 37s/1 阵亡
+
+#### 视觉验证（桌面 Editor）
+- **`godot --path . --script /tmp/godot_visual_capture.gd`**（参考本次提交流程）
+  - 启动 BattleScene 渲染 6 秒
+  - 在 frame 60/150/240/330 截图保存到 `user://visual_qa/`
+  - vision QA 已确认：飞行投射物（彩色方块/小白点）+ 近战弧形 + HP 条全部正常渲染
+
+#### 真机部署
+- **`tools/android/build_and_deploy.sh both`** — 重建 APK + 安装到 Honor 80（仍可用，pipeline 与 v0.0.1 一致）
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+| 模块 | 当前 | M2/M3 计划替换为 |
+|---|---|---|
+| Projectile 视觉 | 4px 圆形 + 拖尾（draw_circle） | 真实 sprite 动画（T103.2/T113） |
+| MeleeSwing 视觉 | 弧形 polyline | 武器挥击 sprite + 命中粒子（T113） |
+| Splash 命中视觉 | 无独立 VFX（仅伤害结算） | 爆炸特效 + 烟雾 + 震屏（T113） |
+| Projectile 速度 | 全部 800 px/s 硬编码 | UnitData 增加 `projectile_speed` 字段（T101 后续迭代） |
+| 单位形象 | 24×24 ColorRect 占位 | T103.2 用 8 张参考图生成动作帧 |
+| Catapult 命中点选择 | 命中"瞄准的目标位置"，不是真正落点偏移 | M2 加入弹道 + 散射 |
+
+---
+
+### 5. 下一个版本计划做什么？
+
+#### 候选 v0.0.3 任务
+- **T103.2** — 用 8 张基准参考图生成动作帧（idle / walk / attack 各 4 帧 = 96 张图）
+  - 通过 `--ref-image` 锚定风格
+  - 替换 ColorRect 占位
+  - 估算成本：~¥30–60（gemini-3.1-flash-image-preview 免费 / dashscope 付费按张）
+- **T110** — Ability 框架：`AbilityBase` + `AbilityCost` + `AbilityCooldown` + `AbilityRange`
+- **T111** — Buff 系统：BuffInstance + BuffStack + BuffDuration + BuffTick
+- **T112** — 30+ Buff Resource 数据（与 GDD §6 对齐）
+- **T113** — 战斗特效：Splash 爆炸 / 死亡溅血 / 升级粒子
+
+#### v0.0.2 真机里程碑验收（待执行）
+- 重新构建 APK + 部署 Honor 80
+- 验证 5v5 战斗在真机上：projectile + melee swing 视觉正常、节奏 ~30–40s、HP 条响应正常
+- 性能采集：cpu/mem/fps（对比 v0.0.1 311MB / 60Hz / 44%CPU 基线）
+- 截图存档作为 v0.0.2 真机验收凭证
+
+---
+
 ## v0.0.1 — 寻路系统完整 + Honor 80 首个 APK 跑通
 
 **交付日期**：2026-05-06
