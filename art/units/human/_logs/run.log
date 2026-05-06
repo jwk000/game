@@ -1,0 +1,105 @@
+Total frames: 80
+[h1_squire_idle.png] attempt=1 ... OK overall=4 chr=5 pose=5 bg=1
+[h1_squire_walk_0.png] attempt=1 ... OK overall=5 chr=5 pose=4 bg=5
+[h1_squire_walk_1.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h1_squire_walk_2.png] attempt=1 ... OK overall=4 chr=5 pose=2 bg=5
+[h1_squire_walk_3.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h1_squire_attack_0.png] attempt=1 ... OK overall=4 chr=4 pose=2 bg=5
+[h1_squire_attack_1.png] attempt=1 ... QA FAIL: Timeout after 120s: Command '['animal-mediakit', '--json', 'analyze', '/Users/happyelements/game/art/units/human/h1_squire_attack_1.png', '--prompt', 'This pixel art image should depict: Iron Pact human squire, rounded brown helmet, brown leather armor over a tattered blue tunic, brown boots, silver
+  -> regen (overall=3)
+[h1_squire_attack_1.png] attempt=2 ... OK overall=5 chr=5 pose=5 bg=5
+[h1_squire_attack_2.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h1_squire_attack_3.png] attempt=1 ... OK overall=3 chr=5 pose=5 bg=1
+  -> regen (overall=3)
+[h1_squire_attack_3.png] attempt=2 ... OK overall=5 chr=5 pose=5 bg=5
+[h1_squire_death.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h2_longbow_idle.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h2_longbow_walk_0.png] attempt=1 ... OK overall=4 chr=5 pose=2 bg=5
+[h2_longbow_walk_1.png] attempt=1 ... OK overall=3 chr=5 pose=2 bg=1
+  -> regen (overall=3)
+[h2_longbow_walk_1.png] attempt=2 ... OK overall=4 chr=5 pose=2 bg=5
+[h2_longbow_walk_2.png] attempt=1 ... OK overall=4 chr=5 pose=3 bg=5
+[h2_longbow_walk_3.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h2_longbow_attack_0.png] attempt=1 ... OK overall=4 chr=5 pose=1 bg=5
+[h2_longbow_attack_1.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h2_longbow_attack_2.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h2_longbow_attack_3.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h2_longbow_death.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h3_field_priest_idle.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h3_field_priest_walk_0.png] attempt=1 ... OK overall=4 chr=5 pose=2 bg=5
+[h3_field_priest_walk_1.png] attempt=1 ... OK overall=4 chr=5 pose=2 bg=5
+[h3_field_priest_walk_2.png] attempt=1 ... OK overall=4 chr=5 pose=2 bg=5
+[h3_field_priest_walk_3.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h3_field_priest_attack_0.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h3_field_priest_attack_1.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h3_field_priest_attack_2.png] attempt=1 ... OK overall=5 chr=5 pose=4 bg=5
+[h3_field_priest_attack_3.png] attempt=1 ... OK overall=5 chr=5 pose=4 bg=5
+[h3_field_priest_death.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h4_sorceress_idle.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h4_sorceress_walk_0.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h4_sorceress_walk_1.png] attempt=1 ... OK overall=3 chr=5 pose=1 bg=5
+  -> regen (overall=3)
+[h4_sorceress_walk_1.png] attempt=2 ... OK overall=4 chr=5 pose=2 bg=5
+[h4_sorceress_walk_2.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h4_sorceress_walk_3.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h4_sorceress_attack_0.png] attempt=1 ... OK overall=4 chr=5 pose=2 bg=5
+[h4_sorceress_attack_1.png] attempt=1 ... OK overall=4 chr=4 pose=4 bg=5
+[h4_sorceress_attack_2.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h4_sorceress_attack_3.png] attempt=1 ... OK overall=4 chr=5 pose=3 bg=5
+[h4_sorceress_death.png] attempt=1 ... OK overall=2 chr=5 pose=1 bg=5
+  -> regen (overall=2)
+[h4_sorceress_death.png] attempt=2 ... OK overall=4 chr=4 pose=5 bg=5
+[h5_silver_knight_idle.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h5_silver_knight_walk_0.png] attempt=1 ... OK overall=4 chr=5 pose=1 bg=5
+[h5_silver_knight_walk_1.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h5_silver_knight_walk_2.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h5_silver_knight_walk_3.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h5_silver_knight_attack_0.png] attempt=1 ... OK overall=4 chr=5 pose=5 bg=1
+[h5_silver_knight_attack_1.png] attempt=1 ... OK overall=3 chr=5 pose=4 bg=1
+  -> regen (overall=3)
+[h5_silver_knight_attack_1.png] attempt=2 ... OK overall=5 chr=5 pose=5 bg=5
+[h5_silver_knight_attack_2.png] attempt=1 ... OK overall=4 chr=3 pose=5 bg=5
+[h5_silver_knight_attack_3.png] attempt=1 ... OK overall=4 chr=4 pose=5 bg=5
+[h5_silver_knight_death.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h6_catapult_idle.png] attempt=1 ... OK overall=4 chr=5 pose=5 bg=1
+[h6_catapult_walk_0.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h6_catapult_walk_1.png] attempt=1 ... OK overall=5 chr=5 pose=4 bg=5
+[h6_catapult_walk_2.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h6_catapult_walk_3.png] attempt=1 ... OK overall=3 chr=5 pose=1 bg=1
+  -> regen (overall=3)
+[h6_catapult_walk_3.png] attempt=2 ... OK overall=4 chr=3 pose=2 bg=5
+[h6_catapult_attack_0.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h6_catapult_attack_1.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h6_catapult_attack_2.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h6_catapult_attack_3.png] attempt=1 ... OK overall=5 chr=4 pose=5 bg=5
+[h6_catapult_death.png] attempt=1 ... OK overall=5 chr=5 pose=4 bg=5
+[h7_gryphon_rider_idle.png] attempt=1 ... OK overall=4 chr=5 pose=3 bg=5
+[h7_gryphon_rider_walk_0.png] attempt=1 ... OK overall=4 chr=5 pose=2 bg=5
+[h7_gryphon_rider_walk_1.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h7_gryphon_rider_walk_2.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=4
+[h7_gryphon_rider_walk_3.png] attempt=1 ... OK overall=4 chr=5 pose=5 bg=1
+[h7_gryphon_rider_attack_0.png] attempt=1 ... OK overall=4 chr=5 pose=2 bg=5
+[h7_gryphon_rider_attack_1.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h7_gryphon_rider_attack_2.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h7_gryphon_rider_attack_3.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h7_gryphon_rider_death.png] attempt=1 ... QA FAIL: Timeout after 120s: Command '['animal-mediakit', '--json', 'analyze', '/Users/happyelements/game/art/units/human/h7_gryphon_rider_death.png', '--prompt', 'This pixel art image should depict: Iron Pact human gryphon rider: fully-armored knight in silver plate with blue surcoat and helmet plume, wield
+  -> regen (overall=3)
+[h7_gryphon_rider_death.png] attempt=2 ... OK overall=5 chr=5 pose=5 bg=5
+[h8_crusader_captain_idle.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h8_crusader_captain_walk_0.png] attempt=1 ... OK overall=4 chr=5 pose=2 bg=5
+[h8_crusader_captain_walk_1.png] attempt=1 ... OK overall=4 chr=4 pose=5 bg=5
+[h8_crusader_captain_walk_2.png] attempt=1 ... OK overall=3 chr=5 pose=2 bg=1
+  -> regen (overall=3)
+[h8_crusader_captain_walk_2.png] attempt=2 ... OK overall=5 chr=5 pose=4 bg=5
+[h8_crusader_captain_walk_3.png] attempt=1 ... OK overall=4 chr=5 pose=1 bg=5
+[h8_crusader_captain_attack_0.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h8_crusader_captain_attack_1.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h8_crusader_captain_attack_2.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h8_crusader_captain_attack_3.png] attempt=1 ... OK overall=5 chr=5 pose=5 bg=5
+[h8_crusader_captain_death.png] attempt=1 ... OK overall=3 chr=5 pose=5 bg=1
+  -> regen (overall=3)
+[h8_crusader_captain_death.png] attempt=2 ... OK overall=5 chr=5 pose=5 bg=5
+
+=== Summary ===
+Total: 80, Completed: 80, Failed: 0, High-score (>=4): 80, Flagged (<=3): 0
+Wrote: /Users/happyelements/game/art/units/human/_logs/t103_2_summary.json

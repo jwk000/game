@@ -1,0 +1,1210 @@
+{
+  "total": 80,
+  "started": 80,
+  "completed": 80,
+  "failed": 0,
+  "flagged_low_score": 0,
+  "high_score": 80,
+  "details": [
+    {
+      "file": "h1_squire_idle.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 1,
+        "overall": 4,
+        "notes": "The pixel art style, character design, and idle pose are all excellent and perfectly match the description. The character is highly suitable for an RTS sprite. However, the image is provided with a solid white background instead of a transparent one, which would require additional editing to prepare it for use in an engine like Godot."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h1_squire_walk_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 4,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is excellent, clean, and consistent. The character perfectly matches all descriptive elements: rounded brown helmet, brown leather armor, tattered blue tunic, brown boots, silver pauldrons, and a short silver-bladed sword in hand. The color palette also aligns with the description. The background is perfectly transparent. The pose is a strong representation of 'walk frame 0' with feet together and a balanced stance, although it could also be interpreted as a neutral idle stance. Overall, this sprite is highly usable for a Godot RTS project."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h1_squire_walk_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is consistent and well-executed, matching the described '32-bit' aesthetic. The character perfectly matches all details of the description, including armor, weapon, colors, and overall silhouette. The pose precisely depicts 'walk frame 1' with the right leg lifted and the left arm positioned as expected for a walk cycle. The background is impeccably transparent with clean, sharp edges around the character. Overall, this sprite is exceptionally usable and high quality for a Godot RTS, meeting all criteria perfectly."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h1_squire_walk_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 2,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is excellent, detailed, and consistent with modern pixel art aesthetics. The character perfectly matches the description for armor, colors, weapon, and general appearance. The background is perfectly transparent. However, the pose does not clearly convey 'walk frame 2' as described ('feet passing through each other'). The current pose shows a wide stance with the front foot firmly planted and the back foot trailing on the ground, which is more characteristic of a 'contact' or 'stride' frame (e.g., frame 1 or 3 in a 4-frame cycle), rather than a 'passing' frame where legs are typically closer and one foot is swinging through. Despite the specific pose mismatch, it is still a very high-quality walk frame sprite, hence the decent overall score."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h1_squire_walk_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is excellent and consistent. The character perfectly matches every detail in the description, including the specific armor, colors, weapon, and overall appearance. The pose precisely conveys 'walk frame 3' as described, with the left leg forward and heel planted, and the right leg pushing off. The background is perfectly transparent and cleanly cut out, making it immediately usable. Overall, this is a very high-quality sprite, ideal for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h1_squire_attack_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 4,
+        "pose_match": 2,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art quality is excellent, detailed with a good palette. The character generally matches the description (rounded brown helmet, brown leather armor, tattered blue tunic, brown boots, silver pauldrons). However, the short silver-bladed sword is in the left hand, not the right as specified. The pose does not clearly convey 'attack frame 0' (windup, weapon pulled back, arm cocked). Instead, the weapon is extended forward, suggesting an initial strike or a ready stance, not a windup. The background is perfectly transparent and cleanly cut out. Overall, while the sprite quality is very high, the incorrect hand for the weapon and especially the pose mismatch for 'attack frame 0' significantly reduce its usability for the requested specific animation frame."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h1_squire_attack_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is consistent and well-executed, with good detail and shading that fits a modern '32-bit' aesthetic. The character perfectly matches all descriptive elements: rounded brown helmet, brown leather armor over a tattered blue tunic, brown boots, silver pauldrons, and a short silver-bladed sword in the right hand. The color palette also aligns perfectly with earthy brown, worn blue, and metallic silver. The pose clearly depicts 'attack frame 1' with the weapon at maximum windup behind and above the head, ready for a strike. The background is fully transparent and cleanly cut out. Overall, this sprite is excellent and highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": true
+    },
+    {
+      "file": "h1_squire_attack_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is excellent, with good detail and shading, fitting a modern pixel art aesthetic. The character perfectly matches all aspects of the description: rounded brown helmet, brown leather armor over a tattered blue tunic, brown boots, silver pauldrons, and a short silver-bladed sword in the right hand. The color palette also aligns with the 'earthy brown / worn blue / metallic silver' description. The pose strongly conveys 'attack frame 2' with the weapon swinging forward at an apparent impact point and the arm fully extended, complete with motion lines. The background is fully transparent and cleanly cut out, which is ideal for a game sprite. Overall, the image is exceptionally usable for a Godot RTS sprite."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h1_squire_attack_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is perfectly executed, with clear pixels and an appropriate color palette. The character meticulously matches all aspects of the description, from the armor details and colors to the weapon and overall silhouette. The pose accurately depicts 'attack frame 3,' showing the weapon past the hit point with the arm following through, indicating recovery. The background is perfectly transparent and cleanly cut out, making the sprite ready for immediate use. Overall, this sprite is excellent and highly usable for a Godot RTS game."
+      },
+      "error": null,
+      "regen": true
+    },
+    {
+      "file": "h1_squire_death.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is detailed and well-executed, clearly demonstrating a modern pixel art aesthetic. The character perfectly matches all aspects of the description, including armor, clothing, colors, helmet, pauldrons, boots, and the short silver-bladed sword in hand. The pose unequivocally conveys 'death' or being fallen, with the character lying flat, eyes closed, and the weapon loosely held/dropped. The background is completely transparent and cleanly cut out. Overall, this sprite is excellent and highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h2_longbow_idle.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is excellent, detailed, and consistent, aligning with modern high-quality pixel art. The character perfectly matches all aspects of the description, including armor, colors, weapon, and silhouette. The pose clearly conveys an 'idle' stance with the weapon held at the side in a neutral position. The background is perfectly transparent and cleanly cut out, making it ready for immediate use. Overall, this is an outstanding sprite, highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h2_longbow_walk_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 2,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is excellent and consistent with modern pixel art. The character matches the detailed description perfectly, including all armor pieces, colors, weapon, and equipment. The background is impeccably clean and transparent. However, the pose does not match the specific definition of 'walk frame 0'. 'Walk frame 0' is described as having 'feet together, mid-step starting position', whereas this character is clearly in a mid-stride pose with one foot forward and the other back, suggesting it is a later frame in a walk cycle (e.g., frame 1 or 2). This significant discrepancy in the specific pose requested lowers the overall usability for a precise animation sequence."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h2_longbow_walk_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 2,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is excellent and high quality. The character matches the detailed description almost perfectly, including all specified armor pieces, colors, weapon, and the quiver. The background is perfectly transparent. However, the 'pose_match' is low because while it is a walk frame, it explicitly contradicts the description for 'walk frame 1' concerning which leg and arm are forward. The description stated 'right leg lifted forward and bent at knee, left arm', but the image shows the left leg lifted forward and the right arm forward. This makes it unsuitable for a specific frame within a predefined animation sequence if that specific 'frame 1' description is critical. Overall usability for a Godot RTS sprite is still good due to high quality in other aspects, but the pose mismatch is a notable point."
+      },
+      "error": null,
+      "regen": true
+    },
+    {
+      "file": "h2_longbow_walk_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 3,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The image is excellent pixel art and perfectly matches the character description, including colors, armor, and equipment. The background is also perfectly transparent. However, the pose, while clearly a walking frame, does not precisely match the description of 'walk frame 2' as 'feet passing through each other'. This pose shows the right foot forward and planted, and the left foot back and lifted, which is typically an extreme stride frame (e.g., frame 1 or 3) in a 4-frame walk cycle, rather than the mid-stride frame where feet are passing each other."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h2_longbow_walk_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is excellent and consistent. The character perfectly matches all aspects of the description: dark brown hooded tunic, prominent blue tabard with a light crest, brown leather garments, silver pauldrons, bracers, and knee guards, holding a brown recurve longbow, and a quiver of arrows on the back. The character is unmounted. The left figure in the image precisely depicts the 'walk frame 3' pose as described (left leg forward fully extended, planting heel). The background is perfectly transparent and cleanly cut out. Overall, this sprite is highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h2_longbow_attack_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 1,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art quality is excellent and the character perfectly matches the description in terms of appearance, armor, colors, weapon, and equipment. The background is also perfectly clean/transparent. However, the pose does not match the 'attack frame 0' description, which explicitly states 'weapon pulled back, arm cocked, body coiled'. In the provided image, the bowstring is not drawn back, and the archer is in a ready or idle stance, not an attack wind-up."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h2_longbow_attack_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is excellent pixel art, matching the detailed description very closely. All specified garments, colors, and armor pieces are present and correct. The character holds a longbow, and the quiver is visible. For 'pose_match', while the prompt's general definition of 'attack frame 1' includes 'weapon at maximum windup behind/above head', which is typically for melee, this pose accurately depicts the 'maximum windup peak' for an archer: the bow is fully drawn and aimed, ready to release, which is a perfect 'attack frame 1' for a ranged unit."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h2_longbow_attack_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is excellent pixel art, perfectly matching the character description with all specified armor, colors, and equipment. The pose clearly depicts an archer in the 'attack frame 2' state, specifically the immediate follow-through after releasing an arrow, indicated by the extended bow arm and motion lines. The background is impeccably transparent with clean edges. Overall, this sprite is perfectly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h2_longbow_attack_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image perfectly matches all criteria. It is a high-quality pixel art sprite, accurately depicts the described character with all specified garments, armor, and weapon. The pose precisely conveys 'attack frame 3' as described (recovery, arm following through). The background is transparent and cleanly cut out, making it ideal for a game sprite."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h2_longbow_death.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is excellent pixel art with clear definition and style. The character perfectly matches the detailed description, including the hooded tunic, blue tabard with crest, brown leather garments, silver armor pieces (pauldrons, bracers, knee guards), a brown longbow, and a quiver on the back. The 'death' pose is clearly conveyed with the character lying fallen and sprawled, eyes closed, and the bow dropped beside them. The background is perfectly transparent with clean cut edges. Overall, this sprite is highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h3_field_priest_idle.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is excellent pixel art, fitting the style description. The character perfectly matches all aspects of the detailed description, including armor, robes, colors, emblems, hair, staff, and glowing energy. The pose is a clear and appropriate 'idle' stance. Although the original image has a white background, the provided crops demonstrate that the character is cleanly cut out with sharp edges, making it ideal for background removal and use as a transparent sprite. Overall, this sprite is highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h3_field_priest_walk_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 2,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is excellent and consistent. The character perfectly matches all descriptive elements: silver armor, white robes with blue and gold trim, prominent gold cross, short brown hair, no helmet, wooden staff with blue crystal, and yellow holy energy in the other hand. The background is flawlessly transparent and cleanly cut out. However, the pose does not clearly convey 'walk frame 0' as described by 'feet together, mid-step starting position'. The character's feet are not together; the left foot is forward and the right foot is back, suggesting a mid-stride position rather than a 'frame 0' where feet are typically together or just beginning to separate. This deviation from the specific pose request lowers the score for pose_match. Despite this, the overall quality and character design are very high, making it a usable sprite for an RTS, provided the specific 'walk frame 0' requirement for 'feet together' is not strictly critical, or if this frame can be used as a different part of the walk cycle."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h3_field_priest_walk_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 2,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is excellent and matches the description perfectly. The character design, including armor, colors, cross emblem, hair, and weapons (staff with blue crystal, hand with yellow glow), is an exact match for the description. The background is perfectly transparent and cleanly cut out. However, the pose does not precisely match the specific 'walk frame 1' description provided. The description states 'right leg lifted forward and bent at knee', but the image clearly depicts the *left* leg lifted forward and bent at the knee. While it is a valid walk frame (often an opposing frame like walk frame 3 in a 4-frame cycle), it is not the *specific* 'walk frame 1' detailed by the prompt. This reduces its usability if a specific frame of a predefined animation sequence was required."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h3_field_priest_walk_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 2,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is excellent and highly detailed. The character matches the description perfectly in terms of armor, colors, emblem, hair, and held items. The background is perfectly transparent. However, the pose does not clearly convey 'walk frame 2' as described (feet passing through each other). The image depicts a stride frame (likely frame 1 or 3), with one leg extended forward and the other extended backward, rather than the legs being closer and passing in the middle of the step. This impacts its specific usability as 'frame 2' for an animation cycle, but it is still a very well-executed walk frame otherwise."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h3_field_priest_walk_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image perfectly matches all criteria. It is a high-quality 32-bit pixel art representation of an Iron Pact human field priest with the described armor, robes, and emblems. The character holds the specified staff and holy energy. The pose accurately depicts 'walk frame 3' with the left leg forward and right leg trailing. The background is perfectly transparent and cleanly cut out, making it ideal for a Godot RTS sprite."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h3_field_priest_attack_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is consistent and well-executed, fitting the description of 32-bit pixel art. The character matches every aspect of the description perfectly: silver armor over white robes with blue and gold trim, a prominent gold cross, short brown hair, no helmet, a wooden staff with a blue crystal, and holy energy in the other hand. The pose clearly depicts an 'attack frame 0' or wind-up, with the weapon pulled back, arms cocked, and a coiled body stance. The background is perfectly transparent with clean edges. Overall, this image is excellent and highly usable as a sprite for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h3_field_priest_attack_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art is of excellent quality, consistent with a detailed 32-bit style. The character perfectly matches all aspects of the description: silver armor over white robes, blue and gold trim, prominent gold cross, short brown hair, no helmet, wooden staff with a blue crystal, and a yellow glow of holy energy. The pose clearly conveys an 'attack frame 1' windup, with the staff raised high behind/above the head and the holy energy being charged in the other hand. The background is perfectly transparent and cleanly cut out. Overall, this sprite is outstanding and highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h3_field_priest_attack_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 4,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is excellent pixel art, perfectly matching the '32-bit' detailed style appropriate for an RTS unit. The character design adheres flawlessly to every aspect of the description, from armor and robes to specific colors, emblems, hair, and held items. The pose strongly conveys an attack, with the staff arm fully extended forward and motion lines indicating a strike or casting, aligning well with 'attack frame 2' and 'arm fully ex'. The background is perfectly transparent and cleanly cut, making it ready for immediate use. Overall, this is a highly usable and high-quality sprite for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h3_field_priest_attack_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 4,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is excellent and fits modern pixel art games (often referred to as '32-bit' for their detail level). The character matches the description perfectly in terms of armor, colors, hair, and items held. The pose for 'attack frame 3' with the 'yellow glow of holy energy' strongly conveys attack recovery and follow-through, with the arm extended past the hit point. The staff's position is more neutral, but the primary attack element (the holy energy) is spot on for the specified frame. The background is perfectly transparent. Overall, a very high-quality and usable sprite for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h3_field_priest_death.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is consistent and well-executed, fitting common game sprite aesthetics. The character perfectly matches all aspects of the description, from armor and colors to the specific items held and facial features. The pose clearly depicts a 'death' or 'unconscious' state, with the character fallen and eyes closed. The background is perfectly transparent, making it ready for direct use as a sprite. Overall, this sprite is excellent and highly usable for a Godot RTS game."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h4_sorceress_idle.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is a perfect match for all criteria. It is high-quality 32-bit pixel art, accurately depicts all character features including the 'Iron Pact' armor hints, colors, weapon, and magical effects. The pose is a clear and ideal 'idle' stance, and the background is flawlessly transparent. This sprite would be exceptionally usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h4_sorceress_walk_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is high quality and detailed, fitting a modern '32-bit' aesthetic. The character perfectly matches all descriptive elements: blue robes, matching wizard hat with feather, visible grey armor, twisted staff with glowing orb and floating crystal, blue magical sparkles, and the specified color palette. The pose is an excellent 'walk frame 0', with a natural, poised-to-move stance, one foot slightly forward, perfectly conveying the start of a walk cycle. The background is perfectly transparent and cleanly cut out. Overall, this is an exceptionally well-executed sprite, highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h4_sorceress_walk_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 2,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is excellent, detailed, and consistent with a modern pixel-art aesthetic. The character perfectly matches all descriptive elements: blue robes, matching hat with feather, hints of grey armor, a twisted staff with a glowing blue orb and floating crystal, and blue magical sparkles around her free hand. The color palette is also spot on. The background is perfectly clean-cut. However, the pose match is low because the description explicitly requested 'walk frame 1 — right leg lifted forward and bent at knee', whereas the sprite clearly depicts the character with her *left* leg lifted forward and bent at the knee. Her left arm (free hand) is forward, which matches the description for the arm."
+      },
+      "error": null,
+      "regen": true
+    },
+    {
+      "file": "h4_sorceress_walk_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is excellent and consistent. The character perfectly matches all descriptive elements, including specific attire, weapon, magical effects, and color palette. The 'walk frame 2' pose is accurately depicted with the feet passing each other and opposing arm/leg movement. The background is perfectly transparent and cleanly cut out. Overall, this sprite is exceptionally well-suited for a Godot RTS, meeting all criteria flawlessly."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h4_sorceress_walk_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is excellent pixel art, perfectly matching all aspects of the character description including the specific palette, armor details, weapon, and magical elements. The pose precisely conveys 'walk frame 3' as described, with the right leg forward planting the heel and the left leg back. The background is perfectly transparent and cleanly cut out. This sprite is exceptionally usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h4_sorceress_attack_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 2,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art quality is excellent, and the character matches the description almost perfectly in terms of design, colors, armor, and magical elements. The background is also perfectly transparent. However, the pose does not strongly convey 'attack frame 0' as described (weapon pulled back, arm cocked, body coiled). The character's arms are extended forward, suggesting more of a casting or 'ready to cast' stance rather than a wind-up for an attack. This discrepancy in the pose reduces its usability for a specific 'attack frame 0' requirement, although it would serve well as a general casting or idle-with-magic pose."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h4_sorceress_attack_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 4,
+        "pose_match": 4,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The image is excellent pixel art with a clean background. The character generally matches the description, including blue robes, wizard hat, grey armor, and magical sparkles. The palette is also accurate. The main inconsistency is the staff, which is described as having 'a glowing blue orb AND floating crystal'. While two frames (bottom-left and bottom-second) perfectly depict this, other frames in the sprite sheet show the staff with only one of the elements, leading to a slight deduction in 'character_match' for consistency. For 'pose_match', although the entire image is a sprite sheet with multiple poses, one specific frame (bottom-second from left) strongly conveys the 'attack windup peak' described. The overall usability for a Godot RTS sprite sheet is high due to the quality and variety of poses, making it a valuable asset despite the minor staff inconsistency."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h4_sorceress_attack_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is high quality and detailed, consistent with modern pixel art games. The character perfectly matches the description in every aspect, from the blue robes and wizard hat to the specific details of the staff, armor hints, and magical effects. The pose clearly conveys an 'attack frame 2' with the weapon swinging forward, arm fully extended, and magical energy emanating from the free hand, indicating a powerful mid-action state. The background is perfectly clean and cut out, making it ideal for immediate use as a game sprite. Overall, this sprite is exceptionally well-executed and highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h4_sorceress_attack_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 3,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style and character depiction are excellent, matching all description points perfectly, including colors, armor, weapon, and magical effects. The background is perfectly transparent. However, the pose for 'attack frame 3 (Attack recovery, frame 3 of 4 — weapon past hit point, arm following through)' is somewhat ambiguous. While dynamic, it doesn't overtly convey the 'recovery' or 'following through past hit point' as strongly as it could. It could also be interpreted as an initial casting frame or a more active idle. This slightly reduces the score for pose_match, impacting the overall usability for that specific animation frame, though the sprite itself is of very high quality."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h4_sorceress_death.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 4,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is excellent, detailed, and consistent. The character matches almost all aspects of the description perfectly: blue robes, matching wizard hat with feather, hints of grey armor, twisted staff with a glowing blue orb, and a floating crystal. However, it is missing the 'blue magical sparkles around her free hand'. The death pose is clearly and effectively conveyed, with the character fallen and sprawled, and the staff dropped. The background is perfectly transparent and cleanly cut out. Overall usability is very high for a Godot RTS sprite, with the only minor omission being the described magical sparkles, which slightly impacts the 'character_match' score and subsequently the 'overall' score from being a perfect 5."
+      },
+      "error": null,
+      "regen": true
+    },
+    {
+      "file": "h5_silver_knight_idle.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is excellent pixel art, perfectly matching the detailed description for the knight, armor, weapon, shield, and horse. The 'idle' pose is clearly depicted with the knight sitting neutrally and the horse standing still. The background is perfectly transparent and cleanly cut, making it ideal for immediate use as a Godot RTS sprite."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h5_silver_knight_walk_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 1,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is excellent and detailed, clearly 32-bit style. The character perfectly matches the description: full silver plate armor, classic closed helmet, royal blue accents, sword, shield, and a brown warhorse with royal blue caparison. The background is perfectly transparent. However, the pose does not match the description for 'walk frame 0'. The requested 'walk frame 0' is defined as 'feet together, mid-step starting position'. The horse's legs in the image are clearly in different phases of a mid-stride, not 'feet together' or a typical 'starting position' for a walk cycle."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h5_silver_knight_walk_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image perfectly matches all criteria. It is high-quality pixel art with excellent detail, the character precisely fits the description (armor, colors, weapons, mounted unit, larger silhouette), and the horse's leg position clearly conveys 'walk frame 1' as specified. The background is impeccably clean, making it ideal for a Godot RTS sprite."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h5_silver_knight_walk_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is excellent, featuring good detail, shading, and a consistent aesthetic that fits modern '32-bit' pixel art. The character matches the description perfectly in terms of armor, colors, weapons, and overall silhouette. The pose clearly depicts 'walk frame 2,' with the horse's legs in a convincing mid-stride or 'passing' position. The background is cleanly cut out, providing a sharp and usable silhouette. Overall, this sprite is perfectly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h5_silver_knight_walk_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is detailed and well-executed, consistent with a '32-bit pixel-art' aesthetic. The character perfectly matches all aspects of the description: silver-grey armor, classic closed helmet, royal blue cloth accents, sword, shield, brown warhorse, and royal blue caparison. The silhouette is appropriately large for a mounted unit. The pose precisely matches the detailed description for 'walk frame 3', with the horse's front left leg forward and planting heel, and the back right leg extended backward and pushing off. The background is cleanly cut out, indicating it is or can be made fully transparent. Overall, this sprite is exceptionally well-suited for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h5_silver_knight_attack_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 1,
+        "overall": 4,
+        "notes": "The pixel art style is excellent, highly detailed, and matches the 'larger silhouette' aspect. The character perfectly matches all descriptive elements: silver-grey armor, classic closed helmet, royal blue cloth accents, sword, shield, brown warhorse with blue caparison. The pose clearly conveys an 'attack frame 0' or windup, with the weapon pulled back and the body coiled. However, the background is a solid white instead of transparent, which is a significant drawback for immediate use as a Godot RTS sprite without manual editing. The background issue critically impacts the 'background_clean' score and slightly pulls down the 'overall' usability."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h5_silver_knight_attack_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image perfectly matches the requested 32-bit pixel art style, character description (armor, colors, weapons, mounted unit), and the specific 'attack frame 1' pose with the sword at maximum windup. The background is perfectly transparent and cleanly cut out, making it highly usable as a Godot RTS sprite."
+      },
+      "error": null,
+      "regen": true
+    },
+    {
+      "file": "h5_silver_knight_attack_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 3,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is very well executed, fitting the 32-bit aesthetic with good detail and color usage. The knight's pose perfectly matches the 'attack frame 2' description, showing the sword swinging forward with an extended arm and motion lines. The background is flawlessly clean, indicating excellent cut-out quality for sprite usage. However, the character description explicitly states the knight should be 'carrying a shield,' but no shield is visible in the image. This omission slightly impacts the character match score, bringing the overall usability down slightly despite the high quality of other aspects."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h5_silver_knight_attack_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 4,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is excellent and consistent with a detailed 32-bit pixel art aesthetic. The pose perfectly conveys 'attack frame 3' as described, showing the weapon past the hit point with a clear follow-through. The background is perfectly transparent and cleanly cut out. The character generally matches the description (armor, colors, horse), however, the knight is described as 'carrying a shield' but no shield is visible on the knight or the horse. This omission slightly reduces the 'character_match' score. Overall, it's a very high-quality and usable sprite for an RTS, with only the missing shield preventing a perfect score."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h5_silver_knight_death.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is detailed and consistent, perfectly matching the description of '32-bit pixel-art style' by its richness and complexity. The character matches the description perfectly, including the armor, colors, weapons (sword and shield are present, though fallen, which is appropriate for a death pose), and the mounted unit silhouette. The pose clearly and effectively conveys 'death,' with both the knight and horse collapsed on the ground and the horse on its side. The background is fully transparent and cleanly cut out. Overall, this sprite is excellent and highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h6_catapult_idle.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 1,
+        "overall": 4,
+        "notes": "The pixel art style is excellent and perfectly matches the description for the catapult's features, colors, and components, including the blue pennant with the white heraldic lion. The pose clearly conveys 'idle' with the throwing arm in the lowered position. However, the background is solid black instead of transparent, which is a significant drawback for use as a game sprite, as it would require manual masking or editing."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h6_catapult_walk_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is excellent, detailed, and consistent. The character perfectly matches all aspects of the description, from the wood and metal structure to the gears, scoop, and the blue pennant with the white heraldic lion. The pose accurately represents 'walk frame 0' as the wheels are in a static, starting position, ideal for the first frame of a rolling animation. The background is perfectly transparent and the sprite is cleanly cut out. Overall, this is an outstanding sprite, highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h6_catapult_walk_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 4,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is excellent pixel art, matching the '32-bit style' interpreted as modern, detailed pixel art. The character matches the description perfectly, including all specified details like brown wood, metal bands, visible gears, scoop, and the blue pennant with a white heraldic lion. The background is perfectly transparent. For the 'pose_match', the catapult does have a clear slight forward tilt, which conveys rolling forward. However, the 'wheels rotated 90°' is difficult to definitively confirm with the simple, solid wheel design (lacking spokes or clear markers for a precise 90-degree rotation). Despite this, the overall pose still effectively conveys 'walk frame 1' due to the tilt and implied motion. Overall usability is very high, making it a strong asset for a Godot RTS sprite."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h6_catapult_walk_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is consistent and well-executed, offering good detail and shading. The catapult perfectly matches all aspects of the description: brown wood, dark grey metal bands, visible gears, a throwing arm with a scoop, and a blue pennant with a white heraldic lion. The pose effectively conveys 'walk frame 2' with the wheels showing rotation and the banner streaming backward. The background is perfectly clean, making it ready for immediate use as an RTS sprite. Overall, this is an excellent sprite that fully meets all requirements."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h6_catapult_walk_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 3,
+        "pose_match": 2,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is excellent, featuring detailed shading and a rich color palette appropriate for modern pixel art. The background is perfectly transparent. The character largely matches the description: it's a brown wooden wheeled catapult with dark grey metal bands, visible gears, a throwing arm with a scoop, and a blue pennant with a heraldic lion. However, the description specifies a 'white heraldic lion', while the image clearly shows a dark (black/dark grey) lion silhouette on the pennant, which is a direct color mismatch. The pose conveys some general forward motion due to the angled wheels and overall slight tilt of the catapult, but it does not clearly depict 'walk frame 3' specifically, nor does the frame appear 'slightly bou(nced)' as requested; it looks rigid. Despite these specific mismatches in the character's lion color and the nuanced pose, the overall quality and usability of the sprite for an RTS game are high."
+      },
+      "error": null,
+      "regen": true
+    },
+    {
+      "file": "h6_catapult_attack_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image perfectly matches the pixel art style and all elements of the description. The left catapult clearly depicts the 'attack frame 0' pose with the arm cranked back and ropes taut, ready to fire. The background is cleanly cut out, making it ideal for a Godot RTS sprite."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h6_catapult_attack_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image perfectly matches all aspects of the description. It is high-quality pixel art, the catapult's features (wood, metal, gears, scoop, blue lion pennant) are accurately depicted, and the pose clearly shows the throwing arm fully cocked back for 'attack frame 1'. The background is impeccably transparent. This sprite is highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h6_catapult_attack_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is excellent pixel art with rich detail and shading, fitting a 32-bit style well. The catapult perfectly matches all aspects of the description: brown wood, grey metal bands, visible gears, a scoop on the throwing arm, a blue pennant with a white heraldic symbol (lion-like), and no human presence. The pose precisely captures 'attack frame 2' with the throwing arm whipping forward, the payload in mid-air, and motion lines conveying the action. The background is perfectly transparent and cleanly cut out. Overall, this sprite is exceptionally well-executed and highly usable for a Godot RTS project."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h6_catapult_attack_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 4,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is excellent pixel art with a clean transparent background and perfectly matches the requested pose ('attack frame 3' with the arm fully extended forward and smoke). The catapult structure, materials, and mechanical details are all as described. The only minor discrepancy is that the heraldic lion on the blue pennant is black, not white, as specified in the description."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h6_catapult_death.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 4,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is excellent pixel art and perfectly matches the character description, including the specific details like metal bands, gears, and the blue pennant with a white lion. The background is perfectly transparent. The pose clearly conveys 'death' with the frame collapsed and broken on the ground, and several broken wooden pieces scattered around. The only minor detail not perfectly met is that the throwing arm itself doesn't appear 'snapped', though the entire catapult is clearly destroyed. This is a very high-quality and usable asset for a Godot RTS sprite."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h7_gryphon_rider_idle.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 3,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style, character matching the description, and clean background are all excellent (5/5). However, the 'pose_match' receives a 3 because while the griffin's flight posture could be interpreted as a hovering idle, the knight's lance is held forward, which directly contradicts the prompt's specific instruction for an 'idle' pose to have the 'weapon held at side'. This makes the pose appear more active or ready-to-charge than a truly neutral, resting idle state. Overall usability is good, but the pose limits it slightly for a perfect 'idle' animation."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h7_gryphon_rider_walk_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 2,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is excellent and consistent, clearly 32-bit pixel art. The character matches the description perfectly in terms of armor, colors, weapon, and griffin details. The background is perfectly transparent and cleanly cut out. However, the 'pose_match' is low because the description specifically asks for 'walk frame 0' which is defined as 'feet together, mid-step starting position'. In the provided image, the griffin's legs are clearly in a striding motion, with front and back legs splayed out, not 'feet together'. This looks more like frame 1 or 2 of a walk cycle, rather than the initial frame 0."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h7_gryphon_rider_walk_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is excellent pixel art, featuring a highly detailed knight and griffin that perfectly match the description in terms of armor, colors, weapons, and overall silhouette. The pose accurately depicts 'walk frame 1' with the griffin's right front leg lifted and bent, and the knight's left arm holding the lance forward. The background is perfectly transparent and cleanly cut out. This sprite is highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h7_gryphon_rider_walk_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 4,
+        "overall": 5,
+        "notes": "The pixel art style is excellent, high-fidelity, and consistent. The character perfectly matches the description; the left figure specifically wields the blue-and-silver lance as described, and all other details (armor, colors, griffin features, barding, symbol) are accurate across both figures. Both figures provided represent a clear 'walk frame 2' with feet passing through each other in opposite strides. The original image itself has a white background and is not transparent, but the edges are exceptionally clean and well-defined, indicating a perfect cut-out for easy transparency in engine. Overall, these are highly usable sprites for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h7_gryphon_rider_walk_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 1,
+        "overall": 4,
+        "notes": "The pixel art style is excellent, showcasing clear detail and effective shading. The character, including the knight's armor, colors, plume, lance (visible in the left image), and the griffin's features (fur, feathers, beak, barding, blue cloth with symbol), perfectly matches the description. The 'walk frame 3' pose, specifically the front left leg extended forward and appearing to plant, aligns well with the provided description. However, the background is solid white rather than transparent, which significantly impacts its immediate usability as a sprite in game engines like Godot without manual background removal."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h7_gryphon_rider_attack_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 2,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is excellent, detailed, and consistent. The character perfectly matches the description in terms of armor, colors, weapon, griffin details, and overall silhouette. The background is perfectly transparent and cleanly cut out. However, the pose does not clearly convey 'attack frame 0' as described ('weapon pulled back, arm cocked, body coiled'). The knight's lance is extended forward, resembling more of an 'attack ready' stance, a mid-attack thrust, or the end of a windup, rather than the initial frame of a pulled-back attack preparation."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h7_gryphon_rider_attack_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is excellent, featuring good detail and shading consistent with modern pixel art. The character perfectly matches every detail of the description, from the knight's armor and colors to the griffin's features and barding, including the specific 'kingdom symbol'. The pose clearly depicts 'attack frame 1' with the lance at maximum windup behind and above the knight's head. The background is perfectly transparent/cleanly cut out, making it immediately usable. Overall, this sprite is exceptionally well-suited for a Godot RTS, meeting all specified criteria with high quality."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h7_gryphon_rider_attack_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is an excellent example of detailed pixel art, fitting the '32-bit pixel-art style' description well with its rich shading and crisp lines. The character perfectly matches every detail of the 'Iron Pact human gryphon rider' description, from the silver and blue knight's armor and plume to the brown griffin's features, barding, and kingdom symbol. The pose clearly conveys 'attack frame 2' with the lance fully extended forward and motion lines indicating impact. The background is perfectly transparent and cleanly cut out, making it immediately usable. Overall, this sprite is outstanding and highly suitable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h7_gryphon_rider_attack_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image perfectly matches the described 32-bit pixel art style, with clear pixels and rich detail. The character elements (knight's armor, colors, weapon, griffin's appearance, barding, and symbols) are all accurately depicted as per the description. The pose strongly conveys 'attack frame 3' with the lance clearly in a follow-through motion past the hit point, indicating attack recovery. The character is cleanly cut out from the background, which is essential for a sprite (assuming the black is transparency). Overall, this is an excellent and highly usable sprite for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h7_gryphon_rider_death.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is detailed with a rich color palette, fitting the '32-bit style' description well. The character perfectly matches all elements of the description, including armor, colors, weapon, and the large silhouette. The pose very clearly conveys 'death' with both the mount and rider collapsed on the ground, the griffin lying on its side. The background is a clean black, which is ideal for a transparent sprite. Overall, this is an excellent sprite that fully meets all criteria for a Godot RTS unit."
+      },
+      "error": null,
+      "regen": true
+    },
+    {
+      "file": "h8_crusader_captain_idle.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image perfectly matches the pixel art style requested. The character fully embodies the description: heavily armored knight in silver-and-gold plate, a blue and white surcoat with a prominent red cross, a full-face helmet with a white feather plume, and wielding a large glowing war hammer. The pose is clearly an idle, neutral standing pose with the weapon held at the side. The background is perfectly transparent and cleanly cut out. This sprite is highly usable for a Godot RTS game."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h8_crusader_captain_walk_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 2,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The image is excellent pixel art with a clear 32-bit style and the character perfectly matches the description in terms of armor, colors, weapon, and overall silhouette. The background is also perfectly transparent. However, the pose explicitly requests 'walk frame 0' with 'feet together', which this sprite does not depict. The knight's feet are clearly not together; one foot is forward and the other back, indicating a mid-stride position rather than the start of a walk cycle with feet together. This significantly impacts the pose_match score. While it is a high-quality walk frame, it does not strictly adhere to the 'feet together, frame 0' specification."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h8_crusader_captain_walk_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 4,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style, armor, colors, helmet, and plume are all perfectly matched to the description. The pose accurately depicts 'walk frame 1' as specified (right leg forward, left arm forward). The background is perfectly clean and transparent. The only minor deviation is with the weapon: it is indeed a glowing item held in the left hand, and it could be interpreted as a war hammer, but it is not clearly 'wielded' in an active, ready-to-strike manner; rather, it's held downwards almost like a staff or mace. This slight discrepancy in the 'wielding' aspect prevents a perfect score for character match and overall usability if a very specific weapon stance is required, but it is still largely consistent with the description."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h8_crusader_captain_walk_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 4,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is excellent and appears to be consistent with a detailed 32-bit style. The character perfectly matches all descriptive elements: heavy silver-and-gold plate armor, blue and white surcoat with a prominent red cross, full-face helmet with a white feather plume, and a large glowing war hammer. The background is perfectly transparent and cleanly cut out. The pose clearly depicts a walking stride, specifically what would be a key frame (like frame 2 or 4) in a 4-frame cycle, with the right foot forward and the left foot back. While it's a strong walk frame, the description 'feet passing through each other' can sometimes imply a more central, less wide-strided moment in the animation cycle. However, it is an excellent and usable walk frame. Overall, this sprite is highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": true
+    },
+    {
+      "file": "h8_crusader_captain_walk_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 1,
+        "background_clean": 5,
+        "overall": 4,
+        "notes": "The pixel art style is excellent and matches the '32-bit pixel-art style' well. The character perfectly matches the description in terms of armor, colors, weapon, helmet, and plume. The background is perfectly transparent. However, the pose does not match the specified 'walk frame 3' criteria. The description asks for 'left leg forward fully extended planting heel', but the image clearly shows the *right* leg forward in that position, making it a mismatch for the specific frame requested."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h8_crusader_captain_attack_0.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "This is an excellent pixel art sprite. It perfectly matches the description: a heavily armored knight in silver-and-gold plate, a blue and white surcoat with a prominent red cross, a full-face helmet with a white feather plume, and wielding a large glowing war hammer. The pose clearly conveys 'attack frame 0' with the weapon pulled back, arms cocked, and body coiled for a powerful strike. The pixel art style is detailed and high quality, fitting a '32-bit' aesthetic, and the background is perfectly transparent and cleanly cut out. This sprite is highly usable for a Godot RTS game."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h8_crusader_captain_attack_1.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is detailed and excellent, consistent with modern pixel art games. The character perfectly matches all aspects of the description, including the specific armor, colors, surcoat, helmet, plume, and the glowing war hammer. The pose accurately captures 'attack windup peak, frame 1', with the weapon at its maximum windup behind and above the head. The background is perfectly transparent and cleanly cut out. Overall, this sprite is exceptionally well-suited and highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h8_crusader_captain_attack_2.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image is excellent. It is clearly pixel art with a rich palette and detail (consistent with modern '32-bit' style). The character perfectly matches all aspects of the description: armor, colors, emblem, helmet, plume, and weapon (a large, glowing war hammer). The pose is unambiguously 'attack frame 2', depicting the weapon swinging forward at an apparent impact point with the arm fully extended. The background is perfectly transparent/cleanly cut out, making it immediately usable as a sprite. Overall, this is an ideal sprite for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h8_crusader_captain_attack_3.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The pixel art style is highly detailed and consistent, perfectly matching a modern '32-bit' aesthetic. The character adheres perfectly to all aspects of the description: heavily armored, silver-and-gold plate, blue and white surcoat with a red cross, full-face helmet with a white feather, and a glowing war hammer. The pose accurately depicts 'attack frame 3' as described (weapon past hit point, arm following through, indicating recovery). The background is immaculately transparent and cleanly cut. Overall, this sprite is exceptionally well-executed and highly usable for a Godot RTS."
+      },
+      "error": null,
+      "regen": false
+    },
+    {
+      "file": "h8_crusader_captain_death.png",
+      "ok": true,
+      "stage": "done",
+      "scores": {
+        "pixel_art": 5,
+        "character_match": 5,
+        "pose_match": 5,
+        "background_clean": 5,
+        "overall": 5,
+        "notes": "The image perfectly matches the pixel art style requested. The character's armor, colors, surcoat with red cross, helmet with plume, and the presence of the glowing war hammer all accurately reflect the description. The pose clearly and effectively conveys 'death', with the knight fallen and the weapon dropped beside him. The background is impeccably transparent. While the description mentions 'wielding a large glowing war hammer' and 'commanding pose', these are implicitly overridden by the 'Action: death' requirement, which the image executes flawlessly by depicting the weapon dropped and a prone position. Overall, this is an excellent sprite for a Godot RTS."
+      },
+      "error": null,
+      "regen": true
+    }
+  ]
+}
