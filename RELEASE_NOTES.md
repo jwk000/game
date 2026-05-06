@@ -11,6 +11,198 @@
 
 ---
 
+## v0.0.3 — Ability/Buff 运行时 + 13×2 铁誓技能资源 + 80 张动作帧
+
+**交付日期**：2026-05-06
+**对应里程碑**：M1 主推（T103.2 + T110 + T111 + T112 + Effect 解析 + Auto-Cast AI）
+**Git HEAD**：`35bf36e`（7 个 commit：T103.2 美术 / T103.2 import / T110 / T111 / T112 / effect 解析 / auto-cast AI）
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+#### T110 — Ability 运行时系统
+
+**核心：每个 UnitBase 拥有自己的 `AbilityRegistry`，承载若干 `AbilityInstance`，每帧由 `_tick_abilities(delta)` 驱动冷却。**
+
+- **`AbilityInstance`**（RefCounted runtime，scripts/abilities/ability_instance.gd，286 行）
+  - 持有 `data: AbilityData` + `caster: Node` + `current_level: int` + `cooldown_remaining: float`
+  - 8 种 `CastResult`：SUCCESS / FAILED_ON_COOLDOWN / FAILED_NO_MP / FAILED_INVALID_TARGET / FAILED_OUT_OF_RANGE / FAILED_CASTER_DEAD / FAILED_PASSIVE_NOT_CASTABLE / FAILED_NULL_DATA
+  - `try_cast(target)` 串联：caster alive → 非被动 → cooldown ready → MP 够 → target 合法 → 距离合规 → 启动 cooldown + 扣 MP + emit `EventBus.ability_used`/`ability_failed` + 应用 effects（见下）
+  - `is_ready()` / `start_cooldown()` / `tick(dt)` / `get_cooldown_fraction()` 完整生命周期
+- **`AbilityRegistry`**（owns AbilityInstance dict，scripts/abilities/ability_registry.gd，124 行）
+  - `add_ability(data)` / `remove_ability(id)` / `load_from_unit_data(unit_data)` / `has_ability(id)` / `get_ability(id)` / `is_ready(id)` / `try_cast(id, target)`
+  - `tick(delta)` 驱动所有冷却减少
+- **UnitBase 集成**：`_ready()` 时自动 `abilities.load_from_unit_data(data)`，`_physics_process` 调用 `_tick_abilities(scaled_delta)`
+
+#### T111 — Buff/Debuff 运行时系统
+
+**核心：每个 UnitBase 持有 `BuffManager`，负责持续效果的应用、stack 规则、tick 派发。**
+
+- **`BuffInstance`**（RefCounted，scripts/buffs/buff_instance.gd，~190 行）
+  - 持有 `data: BuffData` + `target/source: WeakRef` + `remaining_sec` + `stack_count` + `_tick_accumulator`
+  - `refresh(new_dur)` / `add_stack(count)` / `tick(dt)` 触发 `EventBus.buff_tick` 用于 DOT/HOT
+- **`BuffManager`**（per-unit，scripts/buffs/buff_manager.gd，~380 行）
+  - **4×4 stack 规则矩阵**：4 种相同 ID 策略（REFRESH / IGNORE / REPLACE / STACK_INSTANCES）× 4 种数值聚合（STACK_ADDITIVE+stack_cap / STACK_MULTIPLICATIVE / TAKE_MAX / NONE）
+  - `apply_buff(data, source)` / `remove_buff(id)` / `dispel_all(filter)` 三种 dispel 模式（all / cleanse 仅 debuff / purge 仅 buff）
+  - `has_control_flag(stuns / silences / roots / disarms / invuln / magic_immune / stealth)` — 控制类标志查询
+  - `get_move_speed_multiplier()`（multiplicative）/ `get_armor_modifier()`（additive）/ `get_hp_regen_per_sec()` — 数值聚合
+  - `tick(dt)` 自动应用 DOT/HOT（hp_regen 累积到 1HP 时一次性结算）
+- **UnitBase 集成**：`_ready()` 创建 `buffs = BuffManager.new(self)`，`_physics_process` 调用 `_tick_buffs(scaled_delta)`
+
+#### T112 — 13 ability + 13 buff 铁誓资源
+
+**核心：13 个 .tres ability + 13 个 .tres buff，覆盖 8 个铁誓单位（5 个直接挂载 + 8 个英雄技能入库待 T104 挂载）。**
+
+- **5 个非英雄单位已挂载**：
+  - **h3_field_priest** → `priest_heal`（主动单体 70HP 治疗，50MP，CD 8s，cast_range 5）
+  - **h4_sorceress** → `sorceress_slow`（主动单体减速 35% × 6s，60MP，CD 7s，cast_range 6）
+  - **h5_silver_knight** → `silver_knight_charge`（被动突进伤害加成）
+  - **h7_gryphon_rider** → `gryphon_storm_hammer`（主动 AoE 雷击 80 伤害 + 0.5s 眩晕，80MP，CD 12s）
+  - **h8_crusader_captain** → `crusader_holy_aura`（被动 5 格 aura 友军 +15% 攻速）
+- **8 个英雄技能入库待 T104 挂载**：duke_holy_light / duke_devotion_aura / duke_divine_shield / duke_resurrection / magus_chain_lightning / magus_lightning_shield / magus_spell_empower / magus_tempest
+- **13 个 buff** 覆盖 GDD §6.4.5 8 类的核心 5 类：HASTE / SLOW / STUN / AMPLIFY / SHIELD / INVULN / DOT + BUFF_GENERIC（Silence / HOT / Stealth 留 v0.0.4+ 兽族/亡灵族）
+- **生成器**：`scripts/gen_iron_pact_resources.py`（dataclass + stable sha1 UID + ext_resource cross-ref 校验，可重跑、可复用兽族/亡灵族）
+
+#### 新增：Ability Effect 解析（commit `7a80e38`）
+
+`AbilityInstance.try_cast(target)` 在 SUCCESS 后自动应用：
+- **ENEMY 目标** → `target.take_damage(primary_value, attacker=caster)`
+- **ALLY / ALLY_INCLUDING_SELF / SELF 目标** → `recipient.heal(primary_value, source=caster)`
+- **`applies_buffs[]`** → 通过 `recipient.buffs` (BuffManager) 路由应用；recipient 没有 BuffManager 则静默跳过（保持对 partial test fakes / 非单位节点安全）
+
+#### 新增：Auto-Cast AI（commit `35bf36e`）
+
+**核心：UnitBase 在 `_tick_abilities` 之后调用 `_auto_cast_abilities()`，实现简单的"ready 即释放"决策**。
+
+- 跳过 passive/aura（由 T120 的真正威胁决策接管）
+- 按 target_type 自动挑目标：
+  - **SELF / NO_TARGET** → 释放在 caster
+  - **ENEMY** → 使用 `current_target` 如果 alive 且在 cast_range 内（32px/格，与 AbilityInstance 范围检查一致）
+  - **ALLY** → 在 cast_range 内挑 HP 百分比最低的友军，**排除 caster 本身**
+  - **ALLY_INCLUDING_SELF** → 同上但 caster 自身合格
+- 复用 UnitBase 既有的 `get_first_node_in_group("battle_scene")` 上下文；无上下文时降级为 ALLY_INCLUDING_SELF 自疗 / 其它跳过
+
+#### EventBus 扩展
+
+- 新增信号 `ability_used / ability_failed / cooldown_started / cooldown_finished` （T110）
+- 新增信号 `buff_applied / buff_removed / buff_stack_changed / buff_tick`（T111）
+- Signal 总数 **52 → 55**
+
+#### T103.2 — 80 张铁誓单位动作帧
+
+**核心：8 个单位 × 4 动作（idle / walk / attack / death）× 平均 2.5 帧 = 80 张 PNG**，通过 `--ref-image` 锚定 v0.0.2 风格。
+
+- 生成器 `scripts/gen_human_anim_frames.py`，单帧 256×256，背景透明
+- 路径 `art/units/human/<unit>/<action>_<frame>.png`
+- v0.0.2 的 8 张参考图作风格基准
+- 当前未替换 ColorRect 占位（留待 T113 sprite 集成）
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+#### 代码模块（5 个新核心文件 + UnitBase 扩展）
+| 文件 | 行数 | 说明 |
+|---|---|---|
+| `scripts/abilities/ability_instance.gd` | 286 + 25 (effect 解析) | RefCounted runtime |
+| `scripts/abilities/ability_registry.gd` | 124 | per-unit ability 集合 + tick driver |
+| `scripts/buffs/buff_instance.gd` | ~190 | RefCounted，weakref source/target |
+| `scripts/buffs/buff_manager.gd` | ~380 | 4×4 stacking + DOT/HOT + 数值聚合 |
+| `scripts/units/unit_base.gd` | +85 (auto-cast AI) | `_auto_cast_abilities` + `_pick_auto_cast_target` + `_find_lowest_hp_ally` |
+
+#### 单元测试（7 个新文件，115 个新测试）
+| 文件 | 测试数 | 关注点 |
+|---|---|---|
+| `tests/unit/test_ability_instance.gd` | 23（18 基础 + 5 effect） | 默认/构造/cooldown/MP/target/range/effect 解析 |
+| `tests/unit/test_ability_registry.gd` | 17 | add/remove/load/tick/try_cast |
+| `tests/unit/test_buff_instance.gd` | 19 | refresh/add_stack/tick/weakref |
+| `tests/unit/test_buff_manager.gd` | 26 | 4×4 stacking/dispel/aggregation/control flags |
+| `tests/unit/test_iron_pact_resources.gd` | 13 | 13 ability + 13 buff 资源完整性 |
+| `tests/unit/test_unit_ability_integration.gd` | 9 | UnitBase 加载 ability 端到端 |
+| `tests/unit/test_unit_auto_cast.gd` | 8 | 8 种 auto-cast 场景（self/passive/cd/enemy 远近/ally 选最低/排除自身/含自身） |
+
+**测试总数**：201 → **316**（+115），全部通过
+
+#### 资源（.tres）
+| 类别 | 数量 | 路径 |
+|---|---|---|
+| Ability 资源 | 13 | `resources/abilities/iron_pact/` |
+| Buff 资源 | 13 | `resources/buffs/` |
+| 已挂 ability 的单位 | 5 | `resources/units/human/h{3,4,5,7,8}_*.tres` |
+
+#### 美术资产
+- 80 张动作帧 `art/units/human/<unit>/<action>_<frame>.png`（256×256 PNG，alpha 透明）
+
+#### 工具脚本
+| 文件 | 说明 |
+|---|---|
+| `scripts/gen_iron_pact_resources.py` | 13×2 .tres 一次性生成器 |
+| `scripts/gen_human_anim_frames.py` | 80 张动作帧生成器（mediakit gemini 后端） |
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+#### 测试自动化
+- **`godot --headless -s addons/gut/gut_cmdln.gd -gdir=res://tests -gexit`** — 全部 **316 单元测试**通过 ~0.9s（asserts 2781）
+- **`godot --headless --script res://tests/smoke/battle_smoke.gd`** — 5v5 战斗冒烟仍可用
+
+#### 视觉验证（桌面 Editor）
+- **`godot --path . --script tools/visual_qa/milestone_capture.gd`**
+  - 启动 BattleScene 5v5 直到 `battle_ended` 或 60s 超时
+  - 截图保存到 `user://milestone_qa/` 前缀 `v003_`
+  - 11 张截图覆盖 timeline / first ranged / first splash / battle_end / final
+
+#### 真机部署
+- **`tools/android/build_and_deploy.sh both`** — 重建 APK + 安装到 Honor 80（pipeline 与 v0.0.1/v0.0.2 一致；本轮选择模拟器验收，**未做真机重部署**）
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+| 模块 | 当前 | M2/M3 计划替换为 |
+|---|---|---|
+| Auto-cast AI | "ready 即释放，按 target_type 挑最近 / 最低 HP" | T120 真正的威胁评估 + 资源管理决策 |
+| 单位动作帧 | 已生成但未集成（仍 ColorRect 占位） | T113 sprite 集成 + AnimationPlayer 状态机 |
+| Aura ability | `is_aura=true` 字段已定义但未实际 tick | T120 OnGoing aura 系统 |
+| 8 英雄 ability | 资源已生成入库但未挂载到单位 | T104 英雄系统加载 |
+| 3 类 buff（Silence / HOT / Stealth） | 未实现 | v0.0.4+ 随兽族 / 亡灵族需求引入 |
+| Buff 视觉 icon | 无（仅 EventBus 信号） | T120 战斗 UX 阶段加 BuffBar HUD |
+| Ability 视觉 VFX | 无（伤害/治疗即时数字） | T113 战斗特效阶段加技能粒子 |
+
+---
+
+### 5. 下一个版本计划做什么？
+
+#### 候选 v0.0.4 任务
+- **T103.3 / T113** — 80 张动作帧集成进 UnitBase（AnimationPlayer 状态机替换 ColorRect）
+- **T104** — 英雄系统：load 8 个英雄 ability、技能等级、装备槽
+- **T120** — 战斗 UX：BuffBar HUD、ability 冷却条、targeting reticle、proper aura tick
+- **T140** — 兽族单位 + ability/buff 资源（生成器复用）
+- **T200** — 战役地图编辑器骨架
+
+#### v0.0.3 里程碑验收（已完成 · 模拟器策略）
+
+**验收脚本**：`tools/visual_qa/milestone_capture.gd`（已升级 VERSION_TAG 至 v003）
+
+**验收数据**（一次性运行，1080×1920 sRGB PNG，存于 `build/milestone_qa/` gitignored）：
+- 战斗时长：**1645 帧 / 27.4s**（v0.0.2: 29.95s — auto-cast AI 让 priest 自疗 / gryphon 释放雷锤加速推进）
+- 战斗结果：**victor=victory** · friendly_alive=5（**0 阵亡**，v0.0.2 是 1 阵亡）· enemy_alive=0（5 阵亡）
+- 截图数量：**11 张**（5 个 timeline + 1 ranged_first + 2 splash + 2 victory + 1 final）
+- 关键事件：
+  - frame 143 — Longbow 首次远程命中（dmg=15）
+  - frame 168 — Catapult 首次溅射攻击（dmg=129）
+  - frame 1645 — battle_ended 信号触发（victor=victory）
+
+**Auto-cast AI 行为验证**（GUT 单测 + 战斗日志）：
+- 8 个单测全部通过（self / passive / cooldown / enemy 在范围 / 出范围 / ally 选最低 HP / 排除自身 / 含自身）
+- 5v5 战斗中 friendly 0 阵亡 vs v0.0.2 的 1 阵亡 — 反映 priest auto_heal 正在工作
+
+**Honor 80 真机重部署**：本轮**不做**。下次推进到 v0.0.4 完成后（T113 sprite 集成 + T104 英雄系统）统一一次真机部署，作为 v0.0.4 真机里程碑验收。性能基线（v0.0.1: 311MB / 60Hz / 44% CPU）仍为 baseline。
+
+---
+
 ## v0.0.2 — 攻击表现系统 + 铁誓基准美术参考集
 
 **交付日期**：2026-05-06
