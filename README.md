@@ -62,11 +62,11 @@ Expected console output on success:
 ├── addons/                    # Third-party Godot plugins
 │
 └── docs/                      # ALL design + planning docs
-    ├── 00-INDEX.md            # Start here
-    ├── 01-overview ~ 09-technical    # Game design (10 docs)
-    ├── 10-development-plan/   # Project plan (6 docs: agent team, milestones, MVP scope, tasks, risk)
-    ├── art-prompt-library.md  # AI art prompt library + reference image protocol
-    └── audio-prompt-list.md   # Audio prompt list (generated in M5)
+	├── 00-INDEX.md            # Start here
+	├── 01-overview ~ 09-technical    # Game design (10 docs)
+	├── 10-development-plan/   # Project plan (6 docs: agent team, milestones, MVP scope, tasks, risk)
+	├── art-prompt-library.md  # AI art prompt library + reference image protocol
+	└── audio-prompt-list.md   # Audio prompt list (generated in M5)
 ```
 
 ---

@@ -15,11 +15,9 @@ config/description="2D top-down RTS war simulation, Android-first commercial rel
 config/version="0.0.1"
 run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.6", "GL Compatibility")
-config/icon="res://icon.svg"
 boot_splash/bg_color=Color(0.105882, 0.117647, 0.137255, 1)
-boot_splash/show_image=true
 boot_splash/use_filter=false
-config/auto_accept_quit=true
+config/icon="res://icon.svg"
 
 [autoload]
 
@@ -28,21 +26,28 @@ GameState="*res://scripts/core/game_state.gd"
 TimeManager="*res://scripts/core/time_manager.gd"
 SaveManager="*res://scripts/core/save_manager.gd"
 AudioManager="*res://scripts/core/audio_manager.gd"
+DialogueManager="*res://addons/dialogue_manager/dialogue_manager.gd"
+BeehaveGlobalMetrics="*uid://c3ktl6ontsdt7"
+BeehaveGlobalDebugger="*uid://bl3ma400hpvsh"
+
+[debug]
+
+gdscript/warnings/untyped_declaration=1
+gdscript/warnings/unsafe_property_access=1
+gdscript/warnings/unsafe_method_access=1
+gdscript/warnings/unsafe_cast=1
+gdscript/warnings/unsafe_call_argument=1
 
 [display]
 
 window/size/viewport_width=1080
 window/size/viewport_height=1920
-window/size/mode=0
-window/size/resizable=true
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
 window/handheld/orientation=1
-mouse_cursor/custom_image=""
 
 [editor_plugins]
 
-enabled=PackedStringArray()
+enabled=PackedStringArray("res://addons/beehave/plugin.cfg", "res://addons/dialogue_manager/plugin.cfg", "res://addons/gut/plugin.cfg")
 
 [input]
 
@@ -68,11 +73,6 @@ ui_select_all={
 ]
 }
 
-[internationalization]
-
-locale/translations=PackedStringArray()
-locale/fallback="en"
-
 [layer_names]
 
 2d_physics/layer_1="Terrain"
@@ -87,8 +87,8 @@ locale/fallback="en"
 [physics]
 
 common/physics_ticks_per_second=30
-common/enable_pause_aware_picking=true
 2d/default_gravity=0
+common/enable_pause_aware_picking=true
 
 [rendering]
 
@@ -99,17 +99,3 @@ textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.105882, 0.117647, 0.137255, 1)
 quality/2d/snap/snap_2d_transforms_to_pixel=true
 quality/2d/snap/snap_2d_vertices_to_pixel=true
-
-[audio]
-
-buses/default_bus_layout="res://default_bus_layout.tres"
-
-[debug]
-
-settings/stdout/print_fps=false
-settings/stdout/verbose_stdout=false
-gdscript/warnings/untyped_declaration=1
-gdscript/warnings/unsafe_property_access=1
-gdscript/warnings/unsafe_method_access=1
-gdscript/warnings/unsafe_cast=1
-gdscript/warnings/unsafe_call_argument=1
