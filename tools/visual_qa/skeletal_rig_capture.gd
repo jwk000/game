@@ -8,7 +8,13 @@ extends SceneTree
 ##   godot --path . --script tools/visual_qa/skeletal_rig_capture.gd
 
 const OUT_DIR := "user://milestone_qa"
-const VERSION_TAG := "v006_poc"
+## When the rig has real PNG parts to load, switch tag so we don't trample
+## the ColorRect-placeholder PoC screenshots from the previous milestone.
+const VERSION_TAG := "v006_h1"
+## Race + unit_id passed to SkeletalUnitRig. Set to "" to fall back to
+## ColorRect placeholders (the original PoC behaviour).
+const RACE := "human"
+const UNIT_ID := "h1_squire"
 # Each anim: [name, capture_at_seconds_after_play]
 # Pick times where the pose is most informative:
 #   idle  @ 0.5  (mid-bob)
@@ -62,9 +68,9 @@ func _on_frame() -> void:
 			step += 1
 			if step >= ANIM_PLAN.size():
 				_save("final")
-				print("[v006_poc] DONE. %d screenshots saved." % captured)
-				print("[v006_poc] user_dir = %s" %
-					ProjectSettings.globalize_path(OUT_DIR))
+				print("[%s] DONE. %d screenshots saved." % [VERSION_TAG, captured])
+				print("[%s] user_dir = %s" % [VERSION_TAG,
+					ProjectSettings.globalize_path(OUT_DIR)])
 				quit()
 				return
 			_start_step()
@@ -97,27 +103,32 @@ func _build_minimal_scene() -> void:
 
 	var rig_script: GDScript = load("res://scripts/units/skeletal_unit_rig.gd")
 	rig = rig_script.new()
+	# Set race/unit_id BEFORE rig_path so _ready picks the real PNG path
+	# during load_rig() instead of falling back to ColorRect placeholders.
+	rig.set("race", RACE)
+	rig.set("unit_id", UNIT_ID)
 	rig.set("rig_path", RIG_PATH)
 	rig.set("auto_play_idle", false)
 	rig.set("debug_draw", true)
 	holder.add_child(rig)
 	rig.queue_redraw()
-	print("[v006_poc] rig built with %d bones" % rig.get_child_count())
+	print("[%s] rig built with %d bones (race=%s unit_id=%s)" %
+		[VERSION_TAG, rig.get_child_count(), RACE, UNIT_ID])
 
 
 func _start_step() -> void:
 	var anim_name: String = str(ANIM_PLAN[step][0])
 	rig.call("play", StringName(anim_name))
 	phase_t = elapsed
-	print("[v006_poc] play: %s" % anim_name)
+	print("[%s] play: %s" % [VERSION_TAG, anim_name])
 
 
 func _save(label: String) -> void:
 	var img: Image = root.get_viewport().get_texture().get_image()
 	if img == null:
-		print("[v006_poc] WARN: viewport image null at label=%s" % label)
+		print("[%s] WARN: viewport image null at label=%s" % [VERSION_TAG, label])
 		return
 	var out: String = "%s/%s_%s.png" % [OUT_DIR, VERSION_TAG, label]
 	img.save_png(ProjectSettings.globalize_path(out))
 	captured += 1
-	print("[v006_poc %d] %s" % [captured, out])
+	print("[%s %d] %s" % [VERSION_TAG, captured, out])

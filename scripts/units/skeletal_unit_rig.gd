@@ -220,16 +220,31 @@ func _build_bone_nodes() -> void:
 
 ## Returns a visual Node2D for the bone — either a real Sprite2D from
 ## art/units_skeletal/, or a coloured ColorRect placeholder.
+##
+## Sprite scale: AI-generated parts come at ~600-800px after auto-crop,
+## but the rig's bone layout is calibrated for ~14-80px placeholder sizes
+## (see `_placeholder_size_for_bone`). To avoid bones overlapping each
+## other or busting out of the unit's bounding box, we scale each Sprite2D
+## down so its rendered height matches the placeholder height for that
+## bone. This keeps `units-art-spec.md` calibration intact without
+## requiring per-unit JSON tweaks.
 func _build_visual(bone_name: String, pivot_offset: Vector2) -> Node2D:
 	var sprite_path := _resolve_part_image_path(bone_name)
 	if sprite_path != "" and ResourceLoader.exists(sprite_path):
 		var s: Sprite2D = Sprite2D.new()
-		s.texture = load(sprite_path) as Texture2D
+		var tex: Texture2D = load(sprite_path) as Texture2D
+		s.texture = tex
 		s.centered = true   # texture centered on its parent (the bone Node2D)
-		# pivot_offset means: "the pivot point sits at -pivot_offset from the
-		# texture center". For now we approximate by shifting the sprite so
-		# that the bone's pivot lands on Node2D origin. With placeholder art
-		# this isn't critical, but for real art this is what aligns shoulders.
+		# Auto-scale: target height = placeholder height for this bone.
+		var target_h: float = _placeholder_size_for_bone(bone_name).y
+		var tex_h: float = float(tex.get_height())
+		if tex_h > 0:
+			var k: float = target_h / tex_h
+			s.scale = Vector2(k, k)
+		# pivot_offset shifts the sprite so the bone's pivot lands on the
+		# Node2D origin. For real art this is what aligns shoulders to the
+		# torso joint position; for placeholders it's a no-op since pivot ==
+		# anchor.
 		s.position = -pivot_offset
 		return s
 

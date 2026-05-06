@@ -14,8 +14,8 @@
                   "doc": "Right arm (viewer-right = unit's left shoulder, the weapon-holding one in our convention)."},
     "leg_left":  {"parent": "torso",     "anchor": [56, 110], "pivot": [56, 110], "z":  1},
     "leg_right": {"parent": "torso",     "anchor": [72, 110], "pivot": [72, 110], "z": -1},
-    "weapon":    {"parent": "arm_right", "anchor": [78, 80],  "pivot": [78, 60],  "z":  2,
-                  "doc": "Weapon attached to right hand. pivot = where weapon connects to hand (so it follows hand rotation). anchor = visual center of weapon sprite."}
+    "weapon":    {"parent": "arm_right", "anchor": [78, 80],  "pivot": [78, 100], "z":  2,
+                  "doc": "Weapon attached to right hand. anchor = visual center of weapon sprite (in rig space, ~hand position). pivot = grip / hand-end of the weapon, set ~sprite_height/2 BELOW anchor so the sword rotates around the hand, not the blade tip. With placeholder sprite height ~40px, pivot.y = anchor.y + 20 = 100."}
   },
 
   "animations": {
