@@ -28,7 +28,9 @@ class_name TerrainOverlay
 var tmap: TerrainMap = null
 
 ## Tile size matching the HexGrid used for unit positioning.
-@export var tile_size: float = 32.0
+## Defaults to HexGrid canonical so headless tests / inspector-loaded scenes
+## without an explicit set use the right size.
+@export var tile_size: float = HexGrid.DEFAULT_TILE_SIZE
 
 ## How transparent the overlay is. Lower = subtler debug overlay.
 @export_range(0.0, 1.0, 0.05) var alpha: float = 0.35

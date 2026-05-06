@@ -32,7 +32,14 @@ class_name HexGrid
 ## means width=64 (corner-to-corner) for our pointy-top, so size = 32.
 ##
 ## Caller can override via `new_with_size()` for unit tests.
-const DEFAULT_TILE_SIZE: float = 32.0
+## Default hex tile "size" (= the radius from center to corner, NOT the
+## flat-side width). With pointy-top math:
+##   width  ≈ size * √3   ≈ size * 1.732
+##   height = size * 2
+## v0.0.5 bumped 32 → 80 so that one hex (~138px wide) fully contains a
+## VISUAL_SCALE=3.5 unit body (~112px diameter) instead of being smaller
+## than the unit on top of it.
+const DEFAULT_TILE_SIZE: float = 80.0
 
 ## sqrt(3) cached for perf (Godot doesn't have a const for this).
 const SQRT_3: float = 1.7320508075688772

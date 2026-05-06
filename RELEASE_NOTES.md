@@ -11,6 +11,120 @@
 
 ---
 
+## v0.0.5 — 五项验收 fix（横屏 + 平滑移动 + 缓动转向 + 大地块 + 镜头跟随）
+
+**交付日期**：2026-05-06
+**对应里程碑**：M2 启动（v0.0.4 验收反馈修复）
+**Git HEAD**：（本次 commit 后填）
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：v0.0.4 验收时用户反馈的 5 项体验问题，本版本一次性消化。**
+
+#### Fix #1 — 项目方向：竖屏 → 横屏 1920×1080
+
+- `project.godot`：`viewport_width 1080→1920` / `viewport_height 1920→1080` / `orientation 1 (PORTRAIT) → 0 (LANDSCAPE)`
+- 设计稿和代码逻辑全部回到横屏视角，与"2D 俯视角模拟战争游戏"定位一致
+- `scenes/battle/battle_scene.tscn` Background ColorRect 范围扩大（3500×2200，覆盖新视口）
+- `tools/visual_qa/milestone_capture.gd` VERSION_TAG `v004 → v005`，截图自动适配新视口
+
+#### Fix #2 — 移动平滑（消除单位"滑步抖动"）
+
+- 反馈症状：v0.0.4 单位走路时 sprite 高频抖动，像在打节拍器
+- 根因：`MovementController.compute_velocity` 末尾 `force.normalized() × move_speed` 每帧瞬间切换方向 — boids 邻居力一变，速度立刻 180° 翻转
+- 修复：新增 `VELOCITY_SMOOTHING = 8.0` 常量 + 末尾改为 `self_vel.lerp(desired_vel, 1.0 - exp(-VELOCITY_SMOOTHING × dt))`
+  - 物理含义：指数缓动，速度向"期望速度"逼近，~99% 收敛 ≈ 0.6s
+  - 时间常数 ≈ 1/8 = 0.125s，足够吸收单帧 boids 噪声但不影响响应
+  - 仍然把"期望速度"写成 boids 输出，所以避障/分离/凝聚力学全部保留
+
+#### Fix #3 — 朝向缓动（消除"瞬间瞬移转身"）
+
+- 反馈症状：单位向左走转向右走时，sprite `flip_h` 直接翻转，没有过渡
+- 根因：`UnitBase._update_facing()` 之前是 `_facing_x = signf(dx); _sprite.flip_h = _facing_x < 0` 即时翻转
+- 修复：引入 `_facing_visual: float ∈ [-1.0, +1.0]` 连续插值变量
+  - `_facing_x` 仍然是离散目标（±1，跟随移动/攻击方向）
+  - `_facing_visual` 每帧按 `step = (UnitData.turn_rate / 180.0) × dt` 朝 `_facing_x` 趋近（turn_rate 单位是 °/s，/180 因为从 +1 转到 -1 物理上是 180°）
+  - `_sprite.flip_h = _facing_visual < 0`，实际看到的效果：sprite 朝向走过 180° 弧 ≈ 0.5s（默认 turn_rate=360°/s）
+  - 新增 `FACING_VELOCITY_DEADZONE = 12.0`：纯纵向移动（vx ≈ 0）时不更新 facing，避免横向噪声引发 flip 抖动
+- `UnitData.turn_rate` 字段（之前已声明但未使用）现在生效，每个兵种可独立配置（敏捷=720°/s，重甲=180°/s）
+
+#### Fix #4 — 地块尺寸 32 → 80 px（地块大于单位）
+
+- 反馈症状：v0.0.4 单位精灵 112px，hex 地块只有 32px 宽，单位严重溢出地块视觉混乱
+- 根因：`HexGrid.DEFAULT_TILE_SIZE = 32`（M0 时期沿用的占位值）vs 单位 body_diameter = 16 × 2 × VISUAL_SCALE(3.5) = 112 px
+- 修复：`DEFAULT_TILE_SIZE 32 → 80`
+  - hex 几何：单 hex 宽 = 80 × √3 ≈ 138.6px / 高 = 80 × 2 = 160px → **单位 112px 占地块约 80%**，看起来"站在地块上"而不是"砸碎地块"
+  - 30×30 地图像素跨度 (6035, 3480) — **远超 1920×1080 视口** → 镜头跟随成为强需求（见 Fix #5）
+- 全代码库统一改 32 硬编码 → `HexGrid.DEFAULT_TILE_SIZE` 引用：
+  - `scripts/abilities/ability_instance.gd`（cast_range 检测）
+  - `scripts/battle/combat/attack_resolver.gd` `splash_resolver.gd`（射程换算）
+  - `scripts/units/unit_base.gd`（攻击范围检测）
+  - `scripts/battle/terrain_overlay.gd`（地块绘制）
+  - 未来再调 tile_size 一处即可全联动
+- `BattleScene.world_origin` 重算：tile_size=80 时 axial(15,15) → pixel(3117, 1800) → world_origin = (-3117, -1800)，确保战斗中线落在世界 (0,0)
+
+#### Fix #5 — 镜头跟随英雄（hero camera）
+
+- 反馈症状：地图变大后视口看不全战场，需要镜头自动跟随主角
+- 实现：`BattleScene._setup_camera_follow()` + `_pick_camera_target()` + `_process(dt)` 跟随循环
+  - **Hero 选取**：`_friendly_units[0]`（默认 friendly_squad[0] 是 Silver Knight 银甲骑士，前线坦克，自然处于队形最前沿，是最合理的镜头焦点）
+  - **死亡接管**：每帧检查当前 hero 是否还存活（`is_instance_valid + is_alive`），若已阵亡则按 `_friendly_units` 顺序选下一个存活友军；全军覆没时镜头停在原地（战斗已结束）
+  - **Godot 4 原生平滑**：`Camera2D.position_smoothing_enabled=true / position_smoothing_speed=5.0` → camera 位置以指数缓动跟随 hero（设置一帧 hero 位置后，相机自动 lerp 过去）
+  - **死区拖拽**：`drag_horizontal/vertical_enabled=true` + 4 个 margin=0.2 → hero 在屏幕中央 60% 区域内移动时相机不动，越过边界才平移，避免微抖动让镜头跟着颤
+  - **边界限制**：`_camera.limit_left/right/top/bottom` 按 30×30 hex 地图边界 + tile_size buffer 锁死，永远看不到地图外的灰色虚空
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+| 类别 | 数量 / 名称 | 路径 / 备注 |
+|---|---|---|
+| **代码修改** | 8 文件 | `project.godot` / `scripts/battle/movement/movement_controller.gd` / `scripts/battle/hex/hex_grid.gd` / `scripts/units/unit_base.gd` / `scripts/abilities/ability_instance.gd` / `scripts/battle/combat/attack_resolver.gd` / `scripts/battle/combat/splash_resolver.gd` / `scripts/battle/terrain_overlay.gd` |
+| **战斗场景** | 2 文件 | `scripts/battle/battle_scene.gd`（+90 行：camera follow / world_origin 重算 / anchor 重算）+ `scenes/battle/battle_scene.tscn`（背景扩大） |
+| **测试更新** | 3 文件 | `tests/unit/test_movement_controller.gd`（velocity 平滑期望值 + tile_size 引用统一）/ `test_ability_instance.gd`（cast_range 数值适配）/ `test_splash_resolver.gd`（TILE_SIZE_PX 引用） |
+| **工具修改** | 1 文件 / +1 | `tools/visual_qa/milestone_capture.gd` VERSION_TAG `v004 → v005` |
+| **截图资产** | 11 张 PNG | `build/milestone_qa/v005_*.png` 1920×1080 横屏验收图 |
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+- **运行 BattleScene（横屏 1920×1080）** → Camera2D 自动跟随 Silver Knight 移动，看 5v5 真·sprite 战斗
+- 单位移动平滑无抖动（boids 力学保留，但末速度指数缓动）
+- 转身 sprite 缓慢翻转（默认 0.5s 走完 180°），不再瞬间镜像
+- 地块明显大于单位（138×160 hex vs 112 直径 sprite），单位"站"在地块上
+- Hero 死亡后镜头自动接管下一个存活友军（不会停留在尸体上）
+- HUD 横屏适配：5/5 / FIGHTING / 5/5 顶部居中可读
+- 测试：324/324 通过 / 2829 asserts / 1.22s
+- Vision QA 三张关键帧确认：横屏充满、双方红/蓝 tint 区分、单位小于地块、HUD 清晰、VICTORY 弹窗居中
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+| 占位 / 临时项 | 替换计划 |
+|---|---|
+| Hero = `_friendly_units[0]` | T120/T121 真·英雄系统：英雄单独建模 + 装备 + 经验，相机绑定到英雄实例 |
+| Camera 死区 0.2 / smoothing_speed 5.0 | v0.0.6+ 触屏拖拽手势接管，固定死区不再适用 |
+| `VELOCITY_SMOOTHING = 8.0` 全局常量 | 未来若不同体型单位需要不同响应（Catapult vs Gryphon），可下放到 UnitData |
+| `FACING_VELOCITY_DEADZONE = 12.0` 全局常量 | 同上，可改成 UnitData.facing_velocity_deadzone |
+| `world_origin` 写死在 BattleScene 导出字段 | T204 地图渲染管线统一管理，从 .tres 地图配置读取 |
+
+---
+
+### 5. 下一个版本计划做什么？
+
+- **T114** 单位死亡尸体保留 mechanic（不直接 queue_free，留 sprite 在地图上几秒后渐隐）
+- **T115** 攻击/受击命中反馈（hit flash + 受击位移）
+- **T120** 英雄系统初始版（英雄分类 + 经验 + 等级）
+- **T121** 英雄技能槽 + 主动技能 UI
+- **T204** 地图渲染管线第一版（替换当前 ColorRect 阴影 + 静态 GroundGrid）
+- **触屏适配**：横屏 + 触屏的 UI 布局检查（按钮可点击区域、HUD 与刘海冲突）
+
+---
+
 ## v0.0.4 — Sprite 集成（铁誓 8 单位真·动画上场）
 
 **交付日期**：2026-05-06

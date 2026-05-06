@@ -207,10 +207,12 @@ func test_try_cast_fails_on_wrong_faction_for_ally_target() -> void:
 
 func test_try_cast_fails_out_of_range() -> void:
 	var caster: Node2D = _make_caster(1, 100, Vector2(0, 0))
-	# Place enemy 320 px away → 10 tiles. cast_range=5 tiles → 160 px.
-	var enemy: Node2D = _make_target(2, Vector2(320, 0))
+	# v0.0.5: tile_size = HexGrid.DEFAULT_TILE_SIZE (80 px). Place enemy
+	# (cast_range + 5) tiles away so it's clearly past the limit.
+	var ts: float = HexGrid.DEFAULT_TILE_SIZE
+	var enemy: Node2D = _make_target(2, Vector2(ts * 10.0, 0))
 	var data: AbilityData = FakeAbilityScript.make_ability(
-		"shoot_enemy", 0, 5.0, 5,  # cast_range = 5 tiles = 160 px
+		"shoot_enemy", 0, 5.0, 5,  # cast_range = 5 tiles
 		GameEnums.TargetType.ENEMY,
 	)
 	var inst := AbilityInstance.new(data, caster, 1)
@@ -221,9 +223,10 @@ func test_try_cast_fails_out_of_range() -> void:
 
 func test_try_cast_succeeds_within_range() -> void:
 	var caster: Node2D = _make_caster(1, 100, Vector2(0, 0))
-	var enemy: Node2D = _make_target(2, Vector2(100, 0))  # 100 px = ~3 tiles
+	# v0.0.5: 100 px is well within 5×80 = 400 px on the new grid.
+	var enemy: Node2D = _make_target(2, Vector2(100, 0))
 	var data: AbilityData = FakeAbilityScript.make_ability(
-		"shoot_enemy", 0, 5.0, 5,  # cast_range = 5 tiles = 160 px
+		"shoot_enemy", 0, 5.0, 5,  # cast_range = 5 tiles
 		GameEnums.TargetType.ENEMY,
 	)
 	var inst := AbilityInstance.new(data, caster, 1)

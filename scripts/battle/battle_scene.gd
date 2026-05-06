@@ -46,9 +46,12 @@ const CAPTAIN_PATH      := "res://resources/units/human/h8_crusader_captain.tres
 ]
 
 ## Friendly spawn anchor (left side).
-@export var friendly_anchor: Vector2 = Vector2(-380, 0)
+## v0.0.5: scaled with tile_size 32→80 (was ±380). Camera now follows the
+## hero, so units can spawn farther apart without the player losing sight
+## of the action.
+@export var friendly_anchor: Vector2 = Vector2(-950, 0)
 ## Enemy spawn anchor (right side).
-@export var enemy_anchor: Vector2 = Vector2(380, 0)
+@export var enemy_anchor: Vector2 = Vector2(950, 0)
 
 # ─── State ───────────────────────────────────────────────────────────────────
 
@@ -76,14 +79,15 @@ var boids: BoidsSteering = null
 ## We use slightly tighter offset to fit screen bounds.
 ## World-space pixel coordinate that maps to axial (0,0).
 ##
-## With a 30x30 map at tile_size=32 (pointy-top hex), the map spans roughly
-## (0,0) → (2412, 1392) in raw axial-to-pixel coordinates. To make the
-## battle midline (where friendly_anchor and enemy_anchor are) land on the
-## map's center column (axial q≈15, r≈15 → pixel (1247, 720)), we offset by
-## the negative of that center. This puts the most-visible camera area
-## (X=[-540,540], Y=[-960,960]) over the middle of the map where combat
-## actually happens.
-@export var world_origin: Vector2 = Vector2(-1247.0, -720.0)
+## v0.0.5: tile_size bumped 32 → 80 so map center recomputed.
+## With a 30×30 map at tile_size=80 (pointy-top hex), the map spans
+## roughly (0,0) → (6029, 3480) in raw axial-to-pixel coordinates.
+## axial(15, 15) (map center) → pixel (~3117, ~1800). We offset by the
+## negative of that center so the battle midline (axial q≈15) lands on
+## world (0, 0). The horizontal viewport at 1920×1080 zoom=1.0 covers
+## X∈[-960,960] / Y∈[-540,540] — the full map (6029×3480) is bigger
+## than the camera view, hence the new hero-follow camera in v0.0.5.
+@export var world_origin: Vector2 = Vector2(-3117.0, -1800.0)
 
 ## Debug overlay (hex grid visualization). F1 toggles visibility at runtime.
 var _terrain_overlay: TerrainOverlay = null
@@ -149,7 +153,7 @@ func _init_pathfinding_context() -> void:
 	# T100.7: Place a few obstacles to demonstrate path-finding visually.
 	# A row of mountains in the middle of the field that ground units must
 	# detour around. Flying units (Gryphon) cross unimpeded.
-	# Map is 30×30 with origin at world (-624, -360), tile_size=32.
+	# v0.0.5: Map is 30×30 with origin at world (-3117,-1800), tile_size=80.
 	# Middle column is q=15. Place mountains q=15 r=8..21 (leaves gaps).
 	for r in range(8, 22):
 		terrain_map.set_terrain(Vector2i(15, r), GameEnums.TerrainType.MOUNTAIN)
@@ -236,12 +240,88 @@ func _start_battle() -> void:
 	# After all units exist, assign initial targets.
 	_assign_initial_targets()
 
+	# v0.0.5: Pick the "hero" — first live friendly unit — for camera follow.
+	# friendly_squad[0] is Silver Knight by default (frontline tank, naturally
+	# at the leading edge of the formation, makes a sensible camera focus).
+	# If it dies mid-battle, _pick_camera_target() picks the next available
+	# friendly so the camera doesn't strand on a corpse.
+	_setup_camera_follow()
+
 	# Notify EventBus & HUD.
 	EventBus.battle_started.emit(_battle_id)
 	_update_hud()
 	print("[BattleScene] Battle started: %d friendlies vs %d enemies" % [
 		_friendly_units.size(), _enemy_units.size(),
 	])
+
+
+# ─── Camera Hero-Follow (v0.0.5) ─────────────────────────────────────────────
+
+## The unit the camera currently tracks. Promoted from friendly_squad[0]
+## (Silver Knight) on battle start; re-elected when the hero dies.
+var _camera_target: UnitBase = null
+
+## Configure Godot's built-in Camera2D smoothing + drag margins, then bind
+## the camera to the first live friendly unit.
+func _setup_camera_follow() -> void:
+	if _camera == null:
+		return
+	# Position smoothing — Godot's built-in exponential ease. Speed is in
+	# units of "pixels per second of catch-up at full distance"; 5.0 gives
+	# a comfortable lag (~0.2s) without feeling rubbery.
+	_camera.position_smoothing_enabled = true
+	_camera.position_smoothing_speed = 5.0
+	# Drag margins keep the hero in a comfortable central zone before the
+	# camera bothers to pan. Without this, the camera wobbles on every
+	# small velocity change.
+	_camera.drag_horizontal_enabled = true
+	_camera.drag_vertical_enabled = true
+	_camera.drag_left_margin = 0.2
+	_camera.drag_right_margin = 0.2
+	_camera.drag_top_margin = 0.2
+	_camera.drag_bottom_margin = 0.2
+	# Lock camera within the world map bounds so we never pan to grey void.
+	# Map spans world (-3117 + tile_size_offset, -1800) → (+2912, +1680).
+	# Pad inward by half-viewport so the camera CENTER stops before the edge.
+	var vp: Vector2 = Vector2(1920, 1080)
+	var half_vp: Vector2 = vp * 0.5
+	# tile_size px buffer beyond world_origin so we don't clip the outer ring.
+	var ts: float = HexGrid.DEFAULT_TILE_SIZE
+	_camera.limit_left = int(world_origin.x - ts)
+	_camera.limit_top = int(world_origin.y - ts)
+	# Map width = 30 hex columns on a pointy-top grid.
+	# Pixel right edge: 80 * sqrt(3) * (29 + 14.5) + tile_size buffer.
+	_camera.limit_right = int(world_origin.x + ts * sqrt(3.0) * (29.0 + 14.5) + ts)
+	_camera.limit_bottom = int(world_origin.y + ts * 1.5 * 29.0 + ts)
+	# Pick initial hero.
+	_pick_camera_target()
+
+
+## Snap camera onto the highest-priority live friendly. Called from
+## _setup_camera_follow + whenever the current hero dies.
+func _pick_camera_target() -> void:
+	if _camera == null:
+		return
+	# Prefer the first squad slot (tank, by convention). If dead, walk
+	# through the squad in order until we find a live unit.
+	for u in _friendly_units:
+		if u != null and is_instance_valid(u) and u.is_alive():
+			_camera_target = u
+			return
+	# All friendlies dead — leave camera where it is (battle ending anyway).
+	_camera_target = null
+
+
+## _process drives the per-frame camera position update. Camera2D's built-in
+## smoothing handles the easing.
+func _process(_delta: float) -> void:
+	if _camera == null:
+		return
+	if _camera_target == null or not is_instance_valid(_camera_target) \
+			or not _camera_target.is_alive():
+		_pick_camera_target()
+	if _camera_target != null:
+		_camera.global_position = _camera_target.global_position
 
 
 func _spawn_one(data_path: String, faction: GameEnums.Faction, pos: Vector2) -> UnitBase:

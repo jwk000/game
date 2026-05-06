@@ -12,7 +12,8 @@ class_name SplashResolver
 ##
 ## Returns: Array of [unit, damage_dealt] pairs for VFX hooks / logging.
 
-const TILE_SIZE_PX: float = 32.0
+## v0.0.5: alias to HexGrid canonical tile size for grid-scale-aware splash radii.
+const TILE_SIZE_PX: float = HexGrid.DEFAULT_TILE_SIZE
 
 
 static func tiles_to_px(tiles: float) -> float:

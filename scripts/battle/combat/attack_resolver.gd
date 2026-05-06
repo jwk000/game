@@ -15,7 +15,8 @@ class_name AttackResolver
 ## BattleScene). When host_node is null, falls back to instant damage with
 ## NO visual (useful for headless tests).
 
-const TILE_SIZE_PX: float = 32.0
+## v0.0.5: alias to HexGrid canonical tile size so resolver scales when grid scales.
+const TILE_SIZE_PX: float = HexGrid.DEFAULT_TILE_SIZE
 const MELEE_THRESHOLD_RANGE: int = 1
 
 const PROJECTILE_SCRIPT: GDScript = preload("res://scripts/battle/combat/projectile.gd")

@@ -27,8 +27,11 @@ func _spawn_unit(faction: int, pos: Vector2, hp: int = 100,
 # ─── tiles_to_px ─────────────────────────────────────────────────────────────
 
 func test_tiles_to_px_converts_correctly() -> void:
-	assert_eq(SplashResolver.tiles_to_px(1.0), 32.0)
-	assert_eq(SplashResolver.tiles_to_px(1.5), 48.0)
+	# v0.0.5: TILE_SIZE_PX now follows HexGrid.DEFAULT_TILE_SIZE (80, was 32).
+	# Test asserts the conversion contract, not a specific magic number.
+	var ts: float = HexGrid.DEFAULT_TILE_SIZE
+	assert_eq(SplashResolver.tiles_to_px(1.0), ts)
+	assert_eq(SplashResolver.tiles_to_px(1.5), ts * 1.5)
 	assert_eq(SplashResolver.tiles_to_px(0.0), 0.0)
 
 

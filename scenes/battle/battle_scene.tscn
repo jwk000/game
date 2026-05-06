@@ -6,10 +6,10 @@
 script = ExtResource("1_battle")
 
 [node name="Background" type="ColorRect" parent="."]
-offset_left = -1500.0
-offset_top = -1500.0
-offset_right = 1500.0
-offset_bottom = 1500.0
+offset_left = -3500.0
+offset_top = -2200.0
+offset_right = 3500.0
+offset_bottom = 2200.0
 color = Color(0.18, 0.21, 0.18, 1)
 
 [node name="GroundGrid" type="Node2D" parent="."]

@@ -42,14 +42,23 @@ func test_no_target_yields_zero_velocity() -> void:
 
 func test_far_target_yields_velocity_toward_goal() -> void:
 	# Self at (100, 100), target at (500, 100). Velocity should point roughly +X.
+	# v0.0.5: compute_velocity now eases toward desired velocity instead of
+	# snapping; assert the DIRECTION (sign + dominance) rather than absolute
+	# magnitude — the latter would now require many ticks to reach.
 	var v: Vector2 = ctrl.compute_velocity(
 		Vector2(100.0, 100.0), Vector2.ZERO, Vector2(500.0, 100.0),
 		200.0, 0.016, tmap, pf, boids,
 		GameEnums.MoveType.GROUND, [], [])
 	assert_gt(v.x, 0.0, "Velocity has +X component (vx=%.1f)" % v.x)
-	# Magnitude should be close to move_speed (200).
+	# After many ticks magnitude should approach move_speed. Simulate that
+	# by calling repeatedly with the prior velocity.
+	for _i in 60:
+		v = ctrl.compute_velocity(
+			Vector2(100.0, 100.0), v, Vector2(500.0, 100.0),
+			200.0, 0.016, tmap, pf, boids,
+			GameEnums.MoveType.GROUND, [], [])
 	assert_almost_eq(v.length(), 200.0, 5.0,
-		"Velocity magnitude ~= move_speed (got %.1f)" % v.length())
+		"Velocity magnitude approaches move_speed after settling (got %.1f)" % v.length())
 
 
 func test_no_tmap_falls_back_to_direct_seek() -> void:
@@ -64,12 +73,15 @@ func test_no_tmap_falls_back_to_direct_seek() -> void:
 
 func test_no_boids_uses_simple_seek() -> void:
 	# No boids: function does its own normalize-and-scale.
-	var v: Vector2 = ctrl.compute_velocity(
-		Vector2.ZERO, Vector2.ZERO, Vector2(100.0, 0.0),
-		150.0, 0.016, null, null, null,
-		GameEnums.MoveType.GROUND, [], [])
-	# Should be exactly (150, 0) since no boids to perturb.
-	assert_almost_eq(v.x, 150.0, 0.01, "Direct seek along +X")
+	# v0.0.5: velocity smoothing eases toward the desired vector. Iterate
+	# enough ticks to reach steady state, then assert pure +X seek.
+	var v: Vector2 = Vector2.ZERO
+	for _i in 60:
+		v = ctrl.compute_velocity(
+			Vector2.ZERO, v, Vector2(100.0, 0.0),
+			150.0, 0.016, null, null, null,
+			GameEnums.MoveType.GROUND, [], [])
+	assert_almost_eq(v.x, 150.0, 0.5, "Direct seek along +X (got %.2f)" % v.x)
 	assert_almost_eq(v.y, 0.0, 0.01, "No Y component")
 
 
@@ -77,9 +89,10 @@ func test_no_boids_uses_simple_seek() -> void:
 
 func test_path_built_on_first_call_with_tmap() -> void:
 	# At hex (0,0) want hex (5,5). Should build a non-empty path.
-	# axial (5,5) at tile_size=32: pixel = 32*sqrt(3)*(5+2.5), 32*1.5*5
-	#                                    = 32*1.732*7.5 ≈ 415, 240.
-	var goal_pixel: Vector2 = HexGrid.axial_to_pixel_static(Vector2i(5, 5), 32.0)
+	# v0.0.5: tile_size unified to HexGrid.DEFAULT_TILE_SIZE so tests stay
+	# in sync if the constant changes again.
+	var ts: float = HexGrid.DEFAULT_TILE_SIZE
+	var goal_pixel: Vector2 = HexGrid.axial_to_pixel_static(Vector2i(5, 5), ts)
 	ctrl.compute_velocity(
 		Vector2.ZERO, Vector2.ZERO, goal_pixel,
 		200.0, 0.016, tmap, pf, boids,
@@ -89,7 +102,8 @@ func test_path_built_on_first_call_with_tmap() -> void:
 
 func test_reset_clears_path_state() -> void:
 	# Build a path first.
-	var goal_pixel: Vector2 = HexGrid.axial_to_pixel_static(Vector2i(5, 5), 32.0)
+	var ts: float = HexGrid.DEFAULT_TILE_SIZE
+	var goal_pixel: Vector2 = HexGrid.axial_to_pixel_static(Vector2i(5, 5), ts)
 	ctrl.compute_velocity(
 		Vector2.ZERO, Vector2.ZERO, goal_pixel,
 		200.0, 0.016, tmap, pf, boids,
@@ -103,7 +117,8 @@ func test_reset_clears_path_state() -> void:
 
 func test_repath_on_goal_change() -> void:
 	# Build path to goal A.
-	var goal_a: Vector2 = HexGrid.axial_to_pixel_static(Vector2i(5, 5), 32.0)
+	var ts: float = HexGrid.DEFAULT_TILE_SIZE
+	var goal_a: Vector2 = HexGrid.axial_to_pixel_static(Vector2i(5, 5), ts)
 	ctrl.compute_velocity(
 		Vector2.ZERO, Vector2.ZERO, goal_a,
 		200.0, 0.016, tmap, pf, boids,
@@ -112,7 +127,7 @@ func test_repath_on_goal_change() -> void:
 	var path_a_last: Vector2i = ctrl.path[ctrl.path.size() - 1]
 
 	# Now change to goal B (different hex).
-	var goal_b: Vector2 = HexGrid.axial_to_pixel_static(Vector2i(10, 2), 32.0)
+	var goal_b: Vector2 = HexGrid.axial_to_pixel_static(Vector2i(10, 2), ts)
 	ctrl.compute_velocity(
 		Vector2.ZERO, Vector2.ZERO, goal_b,
 		200.0, 0.016, tmap, pf, boids,
@@ -126,7 +141,8 @@ func test_repath_on_goal_change() -> void:
 
 func test_path_advances_when_self_close_to_waypoint() -> void:
 	# Build a path then teleport close to waypoint 1; cursor should advance.
-	var goal_pixel: Vector2 = HexGrid.axial_to_pixel_static(Vector2i(5, 0), 32.0)
+	var ts: float = HexGrid.DEFAULT_TILE_SIZE
+	var goal_pixel: Vector2 = HexGrid.axial_to_pixel_static(Vector2i(5, 0), ts)
 	ctrl.compute_velocity(
 		Vector2.ZERO, Vector2.ZERO, goal_pixel,
 		200.0, 0.016, tmap, pf, boids,
@@ -138,7 +154,7 @@ func test_path_advances_when_self_close_to_waypoint() -> void:
 	var initial_cursor: int = ctrl.path_cursor
 	# Move to the cursor's waypoint position (within reach radius).
 	var wp_world: Vector2 = HexGrid.axial_to_pixel_static(
-		ctrl.path[initial_cursor], 32.0)
+		ctrl.path[initial_cursor], ts)
 	ctrl.compute_velocity(
 		wp_world, Vector2.ZERO, goal_pixel,
 		200.0, 0.016, tmap, pf, boids,
@@ -157,7 +173,8 @@ func test_unreachable_target_falls_back_to_direct_seek() -> void:
 	# Goal cell itself impassable too.
 	tmap.set_terrain(Vector2i(15, 15), GameEnums.TerrainType.MOUNTAIN)
 
-	var goal_pixel: Vector2 = HexGrid.axial_to_pixel_static(Vector2i(15, 15), 32.0)
+	var ts: float = HexGrid.DEFAULT_TILE_SIZE
+	var goal_pixel: Vector2 = HexGrid.axial_to_pixel_static(Vector2i(15, 15), ts)
 	# Self at origin. Should fall back since no path exists.
 	var v: Vector2 = ctrl.compute_velocity(
 		Vector2.ZERO, Vector2.ZERO, goal_pixel,

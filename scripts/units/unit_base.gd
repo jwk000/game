@@ -93,7 +93,22 @@ var _anim_state: StringName = &"idle"
 ## velocity has meaningful x or we're attacking a target — used to flip the
 ## sprite. Default +1 so right-facing source art (most M1 units) reads
 ## naturally on first spawn.
+##
+## v0.0.5: smoothed via `_facing_visual` to avoid the "instantaneous turn"
+## complaint when units swap targets / boids briefly nudges them backwards.
+## We still snap _facing_x to discrete sign immediately (logic), but the
+## sprite's flip_h reads from _facing_visual which eases toward _facing_x.
 var _facing_x: float = 1.0
+
+## Smoothly-eased visual facing in the range [-1, +1]. Crosses 0 only when
+## the unit has actually committed to turning, which prevents flicker when
+## velocity hovers near 0 horizontal.
+var _facing_visual: float = 1.0
+
+## Hysteresis band on horizontal velocity for facing flips. Below this we
+## DO NOT update the target facing — kills the "flickers between L and R
+## while charging straight up" problem.
+const FACING_VELOCITY_DEADZONE: float = 12.0
 
 
 # ─── Lifecycle ───────────────────────────────────────────────────────────────
@@ -257,8 +272,11 @@ func _tick_combat(delta: float) -> void:
 
 
 func _is_target_in_range(target: UnitBase) -> bool:
-	# Convert range from "tiles" to "pixels". 1 tile = 32 px placeholder; tune later.
-	var range_px: float = float(data.attack_range) * 32.0 + data.collision_radius + target.data.collision_radius
+	# Convert range from "tiles" to "pixels". 1 tile = HexGrid.DEFAULT_TILE_SIZE.
+	# v0.0.5: was hardcoded 32.0; now follows the canonical tile size so when
+	# we bump the grid (e.g. 32 → 80) attack ranges scale with the world.
+	var range_px: float = float(data.attack_range) * HexGrid.DEFAULT_TILE_SIZE \
+		+ data.collision_radius + target.data.collision_radius
 	return distance_to_unit(target) <= range_px
 
 
@@ -288,7 +306,7 @@ func _tick_movement(delta: float) -> void:
 		if _movement_ctrl != null:
 			_movement_ctrl.reset()
 		move_and_slide()
-		_sync_anim_to_movement()
+		_sync_anim_to_movement(delta)
 		return
 
 	# In attack range → stop and attack (combat tick handles damage).
@@ -297,7 +315,7 @@ func _tick_movement(delta: float) -> void:
 		if _movement_ctrl != null:
 			_movement_ctrl.reset()
 		move_and_slide()
-		_sync_anim_to_movement()
+		_sync_anim_to_movement(delta)
 		return
 
 	# Out of range → move via MovementController (path + boids if available).
@@ -338,7 +356,7 @@ func _tick_movement(delta: float) -> void:
 		world_origin,
 	)
 	move_and_slide()
-	_sync_anim_to_movement()
+	_sync_anim_to_movement(delta)
 
 
 ## Reconcile animation state with the unit's current movement / combat state.
@@ -350,8 +368,9 @@ func _tick_movement(delta: float) -> void:
 ##     it with idle/walk. Each new attack swing re-fires it from frame 0.
 ##   - Otherwise: |velocity| > threshold → walk; else → idle.
 ##
-## Also updates sprite facing each tick.
-func _sync_anim_to_movement() -> void:
+## Also updates sprite facing each tick. Takes delta so facing can ease at
+## a controlled rate (UnitData.turn_rate).
+func _sync_anim_to_movement(delta: float) -> void:
 	if _sprite == null:
 		return
 	if _anim_state == &"death":
@@ -359,7 +378,7 @@ func _sync_anim_to_movement() -> void:
 	# Don't yank attack anim mid-swing.
 	if _anim_state == &"attack" and _sprite.is_playing() \
 			and _sprite.animation == &"attack":
-		_update_facing()
+		_update_facing(delta)
 		return
 	# Threshold of 8 px/sec avoids chattering between idle/walk on micro-jitter
 	# from boids steering at the destination.
@@ -367,7 +386,7 @@ func _sync_anim_to_movement() -> void:
 		_set_anim_state(&"walk")
 	else:
 		_set_anim_state(&"idle")
-	_update_facing()
+	_update_facing(delta)
 
 
 ## Resolve the BattleScene reference once, then cache.
@@ -473,8 +492,8 @@ func _pick_auto_cast_target(d: AbilityData) -> Variant:
 func _ability_in_cast_range(target: UnitBase, d: AbilityData) -> bool:
 	if d.cast_range <= 0:
 		return true
-	# 1 tile = 32 px (matches AbilityInstance._within_cast_range_unit).
-	var range_px: float = float(d.cast_range) * 32.0
+	# 1 tile = HexGrid.DEFAULT_TILE_SIZE (matches AbilityInstance._within_cast_range_unit).
+	var range_px: float = float(d.cast_range) * HexGrid.DEFAULT_TILE_SIZE
 	return distance_to_unit(target) <= range_px
 
 
@@ -732,19 +751,38 @@ func _set_anim_state(state: StringName) -> void:
 ## physics tick. Sprites are authored facing right by convention; flip_h
 ## flips them to face left when needed. Only applies x-axis facing — units
 ## don't tilt up/down because the camera angle is essentially top-down.
-func _update_facing() -> void:
+##
+## v0.0.5: target facing (-1/+1) snaps immediately, but the visual flip is
+## eased so a 180° turn takes UnitData.turn_rate degrees/sec to complete
+## instead of looking like teleport-flicker. Also added a velocity deadzone
+## so sub-pixel horizontal jitter no longer flips facing.
+func _update_facing(delta: float) -> void:
 	if _sprite == null:
 		return
-	# Pick a meaningful direction: prefer movement, fall back to current target.
+	# Decide intended facing only when there's clear horizontal intent.
 	var dx: float = 0.0
-	if velocity.x > 5.0 or velocity.x < -5.0:
+	if absf(velocity.x) >= FACING_VELOCITY_DEADZONE:
 		dx = velocity.x
 	elif current_target != null and is_instance_valid(current_target):
 		dx = current_target.global_position.x - global_position.x
-	# Only update if there's a clear direction (avoid jitter at near-zero dx).
 	if absf(dx) > 1.0:
 		_facing_x = signf(dx)
-	_sprite.flip_h = _facing_x < 0.0
+
+	# Ease the visual facing toward the target. turn_rate is degrees/sec on
+	# the original spec, but for a left/right flip we treat it as fraction-
+	# per-second instead: a turn_rate of 360°/s → reach the other side in
+	# ~0.5s (180° change ÷ 360°/s). Math: step = (turn_rate / 180) * dt,
+	# clamped to ±1 distance per frame.
+	var rate: float = data.turn_rate if data != null else 360.0
+	var step: float = (rate / 180.0) * delta
+	if _facing_visual < _facing_x:
+		_facing_visual = minf(_facing_visual + step, _facing_x)
+	elif _facing_visual > _facing_x:
+		_facing_visual = maxf(_facing_visual - step, _facing_x)
+
+	# Apply discretized flip — only flip after we cross 0 so the sprite
+	# isn't mid-stretch during the ease.
+	_sprite.flip_h = _facing_visual < 0.0
 
 
 func _faction_color() -> Color:

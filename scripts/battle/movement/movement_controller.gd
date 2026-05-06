@@ -40,6 +40,16 @@ const WAYPOINT_REACH_PX: float = 16.0
 ## (Field present for future tuning if needed.)
 const PATH_VS_BOIDS: float = 1.0
 
+## Velocity smoothing factor (1/sec). Higher = snappier response, lower = more
+## inertia. v0.0.5 added this to kill the "jitter" caused by boids forces
+## flipping direction frame-to-frame in tight scrums.
+##
+## Tuning rationale: at 8.0 the unit reaches ~99% of desired velocity in
+## ~0.6s — fast enough to feel responsive on direction changes, slow enough
+## that single-frame boids spikes get absorbed. Tuned against 5v5 scrum
+## footage with melee units bouncing between separation/cohesion forces.
+const VELOCITY_SMOOTHING: float = 8.0
+
 
 # ─── State (per unit) ────────────────────────────────────────────────────────
 
@@ -96,22 +106,33 @@ func compute_velocity(
 		seek_pt = _update_path_and_get_waypoint(
 			self_pos, tgt, dt, tmap, pathfinder, move_type, tile_size, world_origin)
 
-	# Compute boids-shaped force toward waypoint.
+	# Compute boids-shaped force toward waypoint, then smooth to current velocity.
+	# v0.0.5 fix: previously every frame did `force.normalized() * move_speed`
+	# which made the unit teleport between full-speed directions when boids
+	# forces flipped (the "jitter" complaint). Now we treat force.normalized()
+	# × move_speed as DESIRED velocity and ease current velocity toward it
+	# via exponential smoothing (frame-rate independent).
+	var desired_vel: Vector2
 	if boids != null:
 		var force: Vector2 = boids.compute(
 			self_pos, self_vel, neighbours, obstacles, seek_pt)
-		# Force is acceleration-like. Convert to velocity by integrating + clamping.
-		# For deterministic top-down units, we want immediate-response velocity.
-		# Treat the force vector as a desired velocity DIRECTION × move_speed.
 		if force.length() < 0.001:
-			return Vector2.ZERO
-		return force.normalized() * move_speed
+			desired_vel = Vector2.ZERO
+		else:
+			desired_vel = force.normalized() * move_speed
+	else:
+		# No boids: straight seek to waypoint at move_speed.
+		var to_wp: Vector2 = seek_pt - self_pos
+		if to_wp.length() < 0.001:
+			desired_vel = Vector2.ZERO
+		else:
+			desired_vel = to_wp.normalized() * move_speed
 
-	# No boids: straight seek to waypoint at move_speed.
-	var to_wp: Vector2 = seek_pt - self_pos
-	if to_wp.length() < 0.001:
-		return Vector2.ZERO
-	return to_wp.normalized() * move_speed
+	# Frame-rate independent exponential smoothing.
+	# new = lerp(old, target, 1 - exp(-k*dt))  →  approaches `target` with
+	# time constant 1/k regardless of dt jitter.
+	var t: float = 1.0 - exp(-VELOCITY_SMOOTHING * dt)
+	return self_vel.lerp(desired_vel, t)
 
 
 ## Reset state. Call when target changes or unit teleports.

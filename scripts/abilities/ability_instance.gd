@@ -341,8 +341,9 @@ func _within_cast_range_unit(target: Node) -> bool:
 	var caster_pos: Vector2 = (caster as Node2D).global_position
 	var target_pos: Vector2 = (target as Node2D).global_position
 	var dist_px: float = caster_pos.distance_to(target_pos)
-	# cast_range is in tiles; default 32 px/tile.
-	var range_px: float = float(data.cast_range) * 32.0
+	# cast_range is in tiles; HexGrid.DEFAULT_TILE_SIZE px/tile.
+	# v0.0.5: was hardcoded 32; now follows tile_size constant.
+	var range_px: float = float(data.cast_range) * HexGrid.DEFAULT_TILE_SIZE
 	return dist_px <= range_px
 
 
@@ -351,7 +352,7 @@ func _within_cast_range_pos(point: Vector2) -> bool:
 		return true
 	var caster_pos: Vector2 = (caster as Node2D).global_position
 	var dist_px: float = caster_pos.distance_to(point)
-	var range_px: float = float(data.cast_range) * 32.0
+	var range_px: float = float(data.cast_range) * HexGrid.DEFAULT_TILE_SIZE
 	return dist_px <= range_px
 
 
