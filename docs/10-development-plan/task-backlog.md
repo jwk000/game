@@ -49,7 +49,7 @@
 | T103.1 8 张基准参考图 | ✅ | v0.0.2 | art/_references/units/h{1..8}_*_ref_v1.png |
 | T103.2 80 张动作帧 | ✅ | v0.0.3 | art/units/human/h{1..8}_*_{idle,walk_0..3,attack_0..3,death}.png |
 | T104 英雄系统 | ⏸️ | - | 待 T110/T111 完成后解锁 |
-| T110 Ability 运行时 | 🚧 | v0.0.3 (planned) | AbilityInstance + AbilityRegistry + signals |
+| T110 Ability 运行时 | ✅ | v0.0.3 | AbilityInstance + AbilityRegistry + UnitBase 集成 + 35 单测 |
 | T111 Buff 运行时 | 🚧 | v0.0.3 (planned) | BuffInstance + BuffManager + UnitBase 集成 |
 | T112 Buff/Ability .tres 资源 | 🚧 | v0.0.3 (planned) | 13 buff + 13 ability，按 docs/06-combat-skills §6.4.5 |
 | T113 战斗特效 | ⏸️ | - | 待 T101 已完成，可并行启动 |
@@ -281,19 +281,26 @@ T104  英雄系统（圣骑士 4 技能 + 大法师 4 技能）
 ### M1.2 技能 + Buff 系统
 
 ```
-T110  Ability System 运行时（自研，无插件依赖）
+T110  Ability System 运行时（自研，无插件依赖）✅ COMPLETED v0.0.3
   Owner:    Lead Architect
   Inputs:   docs/06-combat-skills/README.md §6.3 + scripts/abilities/ability_data.gd (M0 已存在)
-  Outputs:  scripts/abilities/ability_instance.gd  (运行时 instance, 持 ability_data 引用)
-            scripts/abilities/ability_registry.gd (per-unit ability 集合 + cooldown 状态)
-            EventBus signals: ability_cast(unit, ability_id, target),
-                              ability_failed(unit, ability_id, reason)
+  Outputs:  ✅ scripts/abilities/ability_instance.gd  (286 行, RefCounted, 8 CastResult 枚举,
+                try_cast/tick/is_ready/get_cooldown_fraction API, MP 扣除 + 冷却 + 目标/距离校验,
+                headless-safe signal emission)
+            ✅ scripts/abilities/ability_registry.gd (124 行, RefCounted, per-unit 集合,
+                add/remove/has/get/load_from_unit_data/tick/try_cast 路由)
+            ✅ UnitBase 集成 (abilities: AbilityRegistry 字段 + _ready 加载 + _tick_abilities 驱动)
+            ✅ EventBus signals: ability_cast(unit, ability_id, target),
+                                  ability_failed(unit, ability_id, reason)
+            ✅ 单元测试 35 个 (test_ability_instance.gd 18 + test_ability_registry.gd 17),
+                覆盖所有 CastResult 分支 / 冷却生命周期 / 目标校验 / 注册增删/批量加载/tick 传播
   Depends:  T101 (战斗系统)
-  Effort:   12-18 小时
+  Effort:   12-18 小时（实际 ~6 小时）
   Skills:   []
   Category: ultrabrain
   Notes:    原计划引用 'gameplay-attributes-system' 插件，实际未使用 (该插件未安装且
             自研更简单)。AbilityData (Resource) 在 M0 阶段已实现 (139 行)。
+            T112 将创建 13 个 ability_*.tres 挂到 unit_data。
 
 T111  Buff/Debuff 系统
   Owner:    Lead Architect

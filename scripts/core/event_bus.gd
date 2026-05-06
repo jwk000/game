@@ -19,8 +19,11 @@ signal unit_damaged(unit: Node, amount: int, source: Node)
 signal unit_healed(unit: Node, amount: int, source: Node)
 signal unit_attacked(attacker: Node, target: Node, damage: int)
 signal ability_cast(caster: Node, ability_id: String, targets: Array)
+signal ability_failed(caster: Node, ability_id: String, reason: String)
 signal buff_applied(target: Node, buff_id: String, duration: float)
 signal buff_removed(target: Node, buff_id: String)
+signal buff_stack_changed(target: Node, buff_id: String, stacks: int)
+signal buff_tick(target: Node, buff_id: String, tick_index: int)
 
 # ─── Battle Signals ──────────────────────────────────────────────────────────
 signal battle_started(battle_id: String)

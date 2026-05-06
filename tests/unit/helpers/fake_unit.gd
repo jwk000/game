@@ -18,6 +18,7 @@ class_name FakeUnit
 var data: UnitData = null
 var faction: int = 0
 var current_hp: int = 0
+var current_mp: int = 0  # Used by AbilityInstance MP-cost validation tests
 var damage_log: Array = []  # Array of [amount, source]
 var _alive: bool = true
 
@@ -43,6 +44,8 @@ func kill() -> void:
 func _ready() -> void:
 	if data != null and current_hp == 0:
 		current_hp = data.max_hp
+	if data != null and current_mp == 0:
+		current_mp = data.max_mp
 
 
 static func make_data(

@@ -43,6 +43,10 @@ var _attack_cooldown: float = 0.0
 ## Active buffs (BuffInstance dicts). M0 = empty; T111 implements full buff system.
 var _active_buffs: Array = []
 
+## Per-unit ability registry (T110). Holds AbilityInstance for each ability_id
+## defined in data.abilities[]. Populated in _ready() if data has abilities.
+var abilities: AbilityRegistry = null
+
 ## Per-unit movement state (path + cursor + repath timer).
 ## Lazily initialized on first physics tick to avoid Resource-load order issues.
 ## M1 (T100.6): real path-following + boids steering when BattleScene context exists.
@@ -81,6 +85,11 @@ func _ready() -> void:
 	current_mp = data.max_mp
 	is_alive_flag = true
 
+	# T110: Build per-unit ability registry from data.abilities[].
+	# Empty for units without abilities (e.g. squire, longbow).
+	abilities = AbilityRegistry.new(self)
+	abilities.load_from_unit_data(data)
+
 	# Configure CharacterBody2D collision shape.
 	_ensure_collision_shape()
 
@@ -109,6 +118,7 @@ func _physics_process(delta: float) -> void:
 	_tick_combat(scaled_delta)
 	_tick_movement(scaled_delta)
 	_tick_regen(scaled_delta)
+	_tick_abilities(scaled_delta)
 
 
 # ─── Public API ──────────────────────────────────────────────────────────────
@@ -340,6 +350,14 @@ func _gather_boids_neighbours() -> Array:
 ## M1: empty until T100.7 adds buildings to BattleScene.
 func _gather_boids_obstacles() -> Array:
 	return []
+
+
+# ─── Ability Tick (T110) ─────────────────────────────────────────────────────
+
+func _tick_abilities(delta: float) -> void:
+	if abilities == null or abilities.size() == 0:
+		return
+	abilities.tick(delta)
 
 
 # ─── Regen Tick ──────────────────────────────────────────────────────────────
