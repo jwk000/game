@@ -506,13 +506,33 @@ func _apply_track(track_name: String, value: float) -> void:
 		return
 
 	var rest: Vector2 = _bone_rest_pos.get(bone_name, Vector2.ZERO)
+	# x_offset / y_offset are authored in TARGET-SIZE pixels (i.e. the
+	# final on-screen unit height = rig.target_size[1]).
+	#
+	# For NON-root bones, the rig's overall scale is inherited from the
+	# parent transform chain — so authoring y_offset in target-px and
+	# storing it directly in node.position.y means it's already
+	# scaled-down by the rig scale at render time. (atlas-px and
+	# target-px are identical for child bones because the rig scale
+	# is applied between SkeletalUnitRig itself and its first child.)
+	#
+	# But for the ROOT bone (parent==null in rig.json, lives directly
+	# under SkeletalUnitRig), there's no parent chain inside the rig
+	# and `position` is interpreted in SkeletalUnitRig-local space —
+	# which is OUTSIDE the rig's `scale`. So we have to divide root
+	# offsets by the rig scale to keep "y_offset = 60" meaning a 60-
+	# target-pixel sink regardless of how Gemini drew the silhouette.
+	var is_root := bone_name == _find_root_bone()
+	var unscale: float = 1.0
+	if is_root and scale.y != 0:
+		unscale = 1.0 / scale.y
 	match prop:
 		"rotation":
 			node.rotation_degrees = value
 		"x_offset":
-			node.position.x = rest.x + value
+			node.position.x = rest.x + value * unscale
 		"y_offset":
-			node.position.y = rest.y + value
+			node.position.y = rest.y + value * unscale
 		"scale_x":
 			var s := node.scale
 			s.x = value

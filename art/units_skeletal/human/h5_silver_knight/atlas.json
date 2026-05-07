@@ -1,7 +1,7 @@
 {
-  "atlas_id": "_logs_v2",
-  "image": "attempt1_atlas_rgba.png",
-  "image_source": "attempt1_atlas.png",
+  "atlas_id": "h5_silver_knight_v2",
+  "image": "atlas_rgba.png",
+  "image_source": "atlas.png",
   "image_size": [
     1024,
     1024
@@ -23,7 +23,7 @@
       ],
       "pivot": [
         75,
-        147
+        193
       ],
       "z": 7,
       "joint_to_parent": [
@@ -70,7 +70,7 @@
       ],
       "pivot": [
         72,
-        22
+        2
       ],
       "z": 2,
       "joint_to_parent": [
@@ -87,7 +87,7 @@
       ],
       "pivot": [
         61,
-        26
+        2
       ],
       "z": 2,
       "joint_to_parent": [
@@ -104,7 +104,7 @@
       ],
       "pivot": [
         72,
-        22
+        2
       ],
       "z": 6,
       "joint_to_parent": [
@@ -121,7 +121,7 @@
       ],
       "pivot": [
         59,
-        26
+        2
       ],
       "z": 6,
       "joint_to_parent": [
@@ -138,7 +138,7 @@
       ],
       "pivot": [
         59,
-        22
+        2
       ],
       "z": 1,
       "joint_to_parent": [
@@ -155,7 +155,7 @@
       ],
       "pivot": [
         62,
-        27
+        2
       ],
       "z": 2,
       "joint_to_parent": [
@@ -172,7 +172,7 @@
       ],
       "pivot": [
         59,
-        22
+        2
       ],
       "z": 5,
       "joint_to_parent": [
@@ -189,7 +189,7 @@
       ],
       "pivot": [
         62,
-        27
+        2
       ],
       "z": 5,
       "joint_to_parent": [
@@ -206,7 +206,7 @@
       ],
       "pivot": [
         66,
-        472
+        495
       ],
       "z": 8,
       "joint_to_parent": [

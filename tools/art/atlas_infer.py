@@ -675,24 +675,41 @@ def assign_left_right_from_x(
 
 
 def default_pivot(bone: str, w: int, h: int) -> Tuple[int, int]:
-    """Pivot in bbox-relative pixels. Joints typically attach near the
-    top of a bone (shoulder, hip, neck), except weapon (grip = bottom)
-    and torso/pelvis (centre)."""
+    """Pivot in bbox-relative pixels.
+
+    Joints sit AT the silhouette edge — drawing the bbox tightly around
+    the bone means the joint is right at the bbox boundary, not h/8
+    inside. Earlier h/8 inset caused visible gaps between upper-arm
+    and forearm sprites (see v0.0.7 acceptance feedback).
+
+    Convention:
+      - upper arm / upper leg / forearm / shin / head: pivot sits at
+        the EDGE that connects to the parent bone (shoulder = top,
+        hip = top, elbow = top of forearm, knee = top of shin,
+        neck = bottom of head). Tight = 0..2 px from the edge.
+      - torso / pelvis: rotate around the geometric centre of the bbox.
+      - weapon: pivot at the GRIP. Grips are usually drawn at one end
+        of the weapon sprite. We assume the operator draws weapons
+        VERTICALLY with the blade up and grip down (see prompt
+        template), so the grip sits at the bottom-centre of the bbox.
+        We pull in slightly (h/12) to land in the centre of the
+        cross-guard rather than the very last pixel.
+    """
     cx = w // 2
     if bone == "torso_upper":
-        return (cx, h // 2)            # rotate around mid-torso
+        return (cx, h // 2)
     if bone == "pelvis":
         return (cx, h // 2)
     if bone == "head":
-        return (cx, h - h // 4)        # neck is bottom of head
+        return (cx, h - 2)             # neck = very bottom of head bbox
     if bone == "weapon":
-        return (cx, h - h // 8)        # grip is near bottom
+        return (cx, h - max(2, h // 12))  # grip at bottom; small inset for cross-guard centre
     if bone.endswith("_fore"):
-        return (cx, h // 8)            # elbow is top of forearm
+        return (cx, 2)                 # elbow = very top of forearm bbox
     if bone.endswith("_lower"):
-        return (cx, h // 8)            # knee is top of shin
+        return (cx, 2)                 # knee = very top of shin bbox
     if bone.endswith("_upper"):
-        return (cx, h // 8)            # shoulder/hip is top
+        return (cx, 2)                 # shoulder/hip = very top of upper bbox
     return (cx, h // 2)
 
 

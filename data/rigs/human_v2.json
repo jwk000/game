@@ -73,15 +73,16 @@
     },
 
     "death": {
-      "duration": 1.0, "loop": false, "fps_hint": 4,
-      "doc": "Body falls forward (torso 0->75deg, sinks 16px), head droops 30deg, both arms fall outward, weapon flies off in -180deg spin.",
+      "duration": 0.6, "loop": false, "fps_hint": 8,
+      "doc": "Quick collapse. We rotate torso_upper (root) by 90deg so the body lays flat, while simultaneously sinking and shifting the root so the head doesn't fly off-screen. With the v0.0.7+ skeletal_unit_rig change, x_offset/y_offset on the ROOT bone are interpreted in target-size pixels: target_size_h is 160, so y_offset=70 sinks the body 70 of those 160 px (= ~44%) — the chest lands near the ground line. Authoring numbers thus stay portable across atlases (Gemini's silhouette height varies). Note: pelvis rotates -15 to keep the torso/pelvis line straight after the bend, head droops 30 for personality, weapon flies off in -200 spin.",
       "tracks": {
-        "torso_upper.rotation": [[0.0, 0.0], [0.5,  30.0], [1.0,  75.0]],
-        "torso_upper.y_offset": [[0.0, 0.0], [0.5,   8.0], [1.0,  16.0]],
-        "head.rotation":        [[0.0, 0.0], [0.5,  15.0], [1.0,  30.0]],
-        "arm_l_upper.rotation": [[0.0, 0.0], [1.0, -30.0]],
-        "arm_r_upper.rotation": [[0.0, 0.0], [1.0,  30.0]],
-        "weapon.rotation":      [[0.0, 0.0], [0.3, -90.0], [1.0,-180.0]]
+        "torso_upper.rotation": [[0.0, 0.0], [0.25, 70.0], [0.45, 88.0], [0.6, 90.0]],
+        "torso_upper.y_offset": [[0.0, 0.0], [0.25,  40.0], [0.45,  65.0], [0.6,  70.0]],
+        "head.rotation":        [[0.0, 0.0], [0.45,  20.0], [0.6,  30.0]],
+        "pelvis.rotation":      [[0.0, 0.0], [0.45, -10.0], [0.6, -15.0]],
+        "arm_l_upper.rotation": [[0.0, 0.0], [0.6, -50.0]],
+        "arm_r_upper.rotation": [[0.0, 0.0], [0.6,  60.0]],
+        "weapon.rotation":      [[0.0, 0.0], [0.2,-120.0], [0.6,-200.0]]
       }
     }
   },

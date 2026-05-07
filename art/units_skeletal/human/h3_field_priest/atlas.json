@@ -1,7 +1,7 @@
 {
-  "atlas_id": "_logs_v2",
-  "image": "attempt2_atlas_rgba.png",
-  "image_source": "attempt2_atlas.png",
+  "atlas_id": "h3_field_priest_v2",
+  "image": "atlas_rgba.png",
+  "image_source": "atlas.png",
   "image_size": [
     1024,
     1024
@@ -23,7 +23,7 @@
       ],
       "pivot": [
         94,
-        153
+        202
       ],
       "z": 7,
       "joint_to_parent": [
@@ -70,29 +70,12 @@
       ],
       "pivot": [
         52,
-        19
+        2
       ],
       "z": 2,
       "joint_to_parent": [
         141,
         40
-      ]
-    },
-    "arm_l_fore": {
-      "bbox": [
-        714,
-        470,
-        117,
-        211
-      ],
-      "pivot": [
-        58,
-        26
-      ],
-      "z": 2,
-      "joint_to_parent": [
-        52,
-        155
       ]
     },
     "arm_r_upper": {
@@ -104,7 +87,7 @@
       ],
       "pivot": [
         51,
-        19
+        2
       ],
       "z": 6,
       "joint_to_parent": [
@@ -112,33 +95,16 @@
         40
       ]
     },
-    "arm_r_fore": {
+    "leg_l_upper": {
       "bbox": [
-        165,
+        714,
         470,
-        118,
+        117,
         211
       ],
       "pivot": [
-        59,
-        26
-      ],
-      "z": 6,
-      "joint_to_parent": [
-        51,
-        155
-      ]
-    },
-    "leg_l_upper": {
-      "bbox": [
-        569,
-        635,
-        101,
-        177
-      ],
-      "pivot": [
-        50,
-        22
+        58,
+        2
       ],
       "z": 1,
       "joint_to_parent": [
@@ -155,24 +121,24 @@
       ],
       "pivot": [
         53,
-        21
+        2
       ],
       "z": 2,
       "joint_to_parent": [
-        50,
-        173
+        58,
+        207
       ]
     },
     "leg_r_upper": {
       "bbox": [
-        337,
-        635,
-        100,
-        177
+        165,
+        470,
+        118,
+        211
       ],
       "pivot": [
-        50,
-        22
+        59,
+        2
       ],
       "z": 5,
       "joint_to_parent": [
@@ -189,12 +155,12 @@
       ],
       "pivot": [
         53,
-        21
+        2
       ],
       "z": 5,
       "joint_to_parent": [
-        50,
-        173
+        59,
+        207
       ]
     },
     "weapon": {
@@ -206,13 +172,9 @@
       ],
       "pivot": [
         57,
-        393
+        412
       ],
-      "z": 8,
-      "joint_to_parent": [
-        59,
-        185
-      ]
+      "z": 8
     }
   }
 }
