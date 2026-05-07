@@ -11,6 +11,134 @@
 
 ---
 
+## v0.0.12 — 战斗结算面板 T122-B：分阵营详情列
+
+**交付日期**：2026-05-07
+**对应里程碑**：M1 T122-B（BattleResultPanel enhancement，T122 后续小版本）
+**Git HEAD**：（待 commit 回填）
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：把战斗结算面板从"只显示玩家自己一侧的 6 项数据"扩成"双方阵营并排对照"。** v0.0.9 T122 落地的 BattleResultPanel 6 行 stats（Duration / Survivors / Casualties / Kills / Damage Dealt / Damage Taken）只展示玩家阵营数字，比如 `Survivors: 3 / 5`、`Kills: 5`，**敌方对应数字完全看不到** —— 玩家想知道"我清掉对面几个 / 对面输出了多少"还得自己脑算。本版只动结算面板的字符串渲染，让一行同时展示双方数字，玩家眼皮一抬就能横向比较战绩。
+
+#### 视觉对比
+
+```
+v0.0.9 / v0.0.11（单值）          v0.0.12（双值）
+────────────────────              ──────────────────────────
+                                            Allies · Enemies
+Duration       27s                Duration            27s
+Survivors      3 / 5              Survivors  3 / 5 · 0 / 5
+Casualties     2 / 5              Casualties 2 / 5 · 5 / 5
+Kills          5                  Kills          5 · 2
+Damage Dealt   1280               Damage Dealt 1280 · 940
+Damage Taken   940                Damage Taken  940 · 1280
+```
+
+#### 模块 A — 列布局：方案 E（最小破坏）
+
+`scripts/ui/battle_result_panel.gd` 的 `GridContainer.columns = 2` **不变**，6 行 stats **不变**。本来评估过两条更激进的路线（columns 升 3 列 / 加分隔列；或拆 left-right 双 GridContainer），都被否掉：
+
+- columns=3 → label 列右对齐 + 中竖线 + 右数值列，视觉对，但 `get_grid_pairs()` helper（v0.0.9 测试套用的关键查询函数）会失效，要改 11 个测试断言；
+- 双 Grid 并排 → 真·横向对照，但要重写 `_build_ui()` 和所有 `_add_stat_row()` 调用点，改动放大 5×。
+
+最终选 **方案 E**：value 字符串内部用 `" · "` 拼双值，外层结构原样保留。`get_grid_pairs()` API 兼容，11 个旧测试只需改 value 字符串断言（不需改 size 之外的结构假设）。
+
+新加 1 行 **header row**（label 列空字符串、value 列固定文本 `"Allies · Enemies"`），坐在 6 行 stats 上方，给玩家一条阅读锚 —— 第一眼就知道每行 ` · ` 左右两个数字分别属于哪一方。
+
+#### 模块 B — 5 个 dual formatter
+
+`scripts/ui/battle_result_panel.gd` 删掉旧的 `_format_survivors` / `_format_casualties` / `_format_int`，加 5 个新方法 + 2 个 static helper：
+
+| 新方法 | 来源（allies） | 来源（enemies） | 例 |
+|---|---|---|---|
+| `_format_survivors_dual(stats)` | friendly_alive / friendly_total | enemy_alive / enemy_total | `3 / 5 · 0 / 5` |
+| `_format_casualties_dual(stats)` | friendly_deaths / friendly_total | **friendly_kills** / enemy_total | `2 / 5 · 5 / 5` |
+| `_format_kills_dual(stats)` | friendly_kills | **friendly_deaths** | `5 · 2` |
+| `_format_damage_dealt_dual(stats)` | dmg_dealt_to_enemy | **dmg_taken_by_friendly** | `1280 · 940` |
+| `_format_damage_taken_dual(stats)` | dmg_taken_by_friendly | **dmg_dealt_to_enemy** | `940 · 1280` |
+| `_fmt_count_pair(alive, total)` (static) | "X / Y" 或 "—" | — | helper |
+| `_fmt_int_or_dash(v)` (static) | "X" 或 "—" | — | helper |
+
+**关键洞察**：所有"敌方一侧的数字"BattleScene v0.0.9 stats dict 里**已经全有**了，因为玩家的击杀就是敌人的死亡，玩家承伤就是敌人的输出 —— 数据守恒律省下了 4 个新累加器。本版**完全不动 battle_scene.gd**。
+
+**关键设计：每一侧独立降级到 "—"**。一份只有 friendly 字段的 partial dict 会渲染成 `"4 / 5 · —"` 而不是整行变 `"—"`，避免局部缺数据时整面板可读性塌掉。
+
+#### 模块 C — Damage Dealt / Damage Taken 镜像冗余
+
+数学上 `Damage Taken = Damage Dealt 镜像`（双方互为对方"受/出"），保留两行**故意冗余**。理由：玩家阅读视角"我打出了多少 / 对面打出了多少"和"我吃了多少 / 对面吃了多少"在心里完全是两件事，强行二选一会让另一组玩家心算。同时保留两行也维持 v0.0.9 的 6 行对称布局，回归 0 风险。
+
+#### 模块 D — Duration 单值不参与 dual 化
+
+战斗时长是 faction-agnostic（双方共享同一时钟），强行配 `27s · 27s` 显得啰嗦还容易让玩家误读"双方各自计时"。Duration 行保留单值；只是字符串短了，视觉上和 6 个 dual 行轻微不齐 —— 这是刻意的，"不齐"反而强化"它不属于阵营对比"的语义。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+#### 代码 / 测试
+
+| 文件 | 类型 | 说明 |
+|---|---|---|
+| `scripts/ui/battle_result_panel.gd` | 改动 | `_populate_stats` 头加 header row、6 行调 5 个 dual helper；新增 5 个 dual formatter + 2 个 static helper；删 `_format_survivors` / `_format_casualties` / `_format_int`；class doc 注释更新对应新 contract |
+| `tests/unit/test_battle_result_panel.gd` | 改动 | 改写 3 个旧 case（`renders_six_rows`→`renders_seven_rows`；values 改双值字符串；partial 改双 "—"）；新增 2 个 case（`header_row_labels_value_columns` + `partial_stats_collapses_one_side_independently`） |
+
+测试总数：**415 → 417**（+2）3 轮稳定全过。
+
+#### 验收资源
+
+`build/v012_*.png`（17 张，由 `tools/visual_qa/milestone_capture.gd --tag=v012_result --scene=res://scenes/test_battles/standard_5v5.tscn` 生成）。其中 `v012_result_battle_end_victory_steady.png` 经 Vision QA 验证：
+
+- 标题 "VICTORY!" 绿色 ✓
+- 7 行 grid（1 header + 6 stats）✓
+- header 行 `(空) | "Allies · Enemies"` ✓
+- Survivors `5 / 5 · 0 / 5`、Casualties `0 / 5 · 5 / 5`、Kills `5 · 0`、Damage Dealt `961 · 598`、Damage Taken `598 · 961` ✓
+- Duration `12s` 单值 ✓
+
+#### 文档
+
+- `RELEASE_NOTES.md`：本章节
+- `docs/10-development-plan/task-backlog.md`：T122-B 入表
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+主菜单 → "Standard (5v5)" / "Mini (3v3)" / "Hero (8v8)" 任一开战 → 战至胜负 → BattleResultPanel 弹出后：
+
+- **看到 Allies/Enemies 双列对照**：每行 stat 同时显示双方数字，比如 `Kills 5 · 2` 直接读出"我方击杀对面 5、对面击杀我方 2"；
+- **header 行做阅读锚**：grid 第一行 `Allies · Enemies` 头标签固定提醒玩家 ` · ` 左右数字归属，避免短期记忆负担；
+- **Duration 仍是单值**：`27s` / `1m 15s` 格式不变，与顶栏 DurationLabel 数据源一致（`_elapsed_battle_s`，墙钟）；
+- **Restart / Back to Menu** 按钮行为与 v0.0.9 一致。
+
+操作差异 vs. v0.0.11：仅结算面板多 1 行 header + 5 行字符串变长，其余无变化。
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+| 占位 | 现状 | 计划替换 |
+|---|---|---|
+| Damage Dealt / Damage Taken 数学冗余 | 保留两行（双方互为镜像） | 后续若加更多 stat（MVP unit / 经济收益 / 大招使用次数）使面板拥挤，可考虑合并成单行"伤害对比" |
+| header row 文案 "Allies · Enemies" 写死英文 | 当前所有 UI 字符串都是英文，与 v0.0.10 main_menu / v0.0.11 顶栏一致 | M3 i18n 时统一 tr() 化 |
+| 双值分隔符 ` · ` (mid-dot) | 视觉上比 `|` / `/` / `vs` 都轻 | 暂稳定，做 Vision QA 时 Gemini 也准确读出来，无歧义 |
+| Casualties 行的"我方阵亡 / 我方总数 · 敌方阵亡 / 敌方总数" | 双方共享 `total` 列概念 | 若后续阵营加可重生兵种，需引入 `original_total` vs `peak_total` 区分 |
+
+---
+
+### 5. 下一个版本计划做什么？
+
+候选（按优先级）：
+
+- **T122-C**：BattleResultPanel 加 "MVP Unit" 行（贡献度最高的我方单位 + 头像），需 BattleScene 加 per-unit 累计 stats。
+- **T120-D**：HUD 顶栏加 ⏱（速度倍率显示） —— 让玩家不打开 SpeedPanel 也知道当前快进档位。
+- **T140 / T121**：选中轮廓 + 战术指令面板 —— 等另一会话 unit_base.gd 改动落地。
+- **T130-B**：测试关变体（地形 obstacle / 伏击 / 援军） —— 需先扩 BattleScene 支持 mid-battle spawn。
+
+---
+
 ## v0.0.11 — HUD 顶栏增强：击杀计数 + 战斗时长 + 状态修复
 
 **交付日期**：2026-05-07
