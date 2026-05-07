@@ -178,6 +178,14 @@ var _dmg_taken_by_friendly: int = 0   # Damage from ENEMY → FRIENDLY
 var _friendly_kills: int = 0          # Enemies killed by friendlies
 var _friendly_deaths: int = 0         # Friendlies killed
 
+# v0.0.11 T120-B — wall-clock-perceived battle elapsed seconds. Increments
+# in _process(delta) when the battle is active AND not paused; ignores
+# TimeManager.get_speed() so a 4× battle still ticks 1 real second per
+# 1 displayed second (matches player intuition + the v0.0.7 dev-note that
+# "speed is for fast-forward, not for time-warp"). Frozen on _finish_battle
+# so the final duration reading on the HUD matches the result panel.
+var _elapsed_battle_s: float = 0.0
+
 # ─── Pathfinding Context (T100.6 / T100.7) ──────────────────────────────────
 # Public properties — UnitBase reads these via Object.get() once context is
 # registered (group "battle_scene"). Default: 30×30 grass map with origin
@@ -230,6 +238,13 @@ func get_all_live_units() -> Array:
 @onready var _friendly_count_label: Label = $HUD/TopBar/HBox/FriendlyCount
 @onready var _enemy_count_label: Label = $HUD/TopBar/HBox/EnemyCount
 @onready var _status_label: Label = $HUD/TopBar/HBox/StatusLabel
+# v0.0.11 T120-B — kill counter + duration timer added to the existing
+# TopBar HBox. Use get_node_or_null so older inherited test_battles/*.tscn
+# instances (cached before the .tscn update) don't crash on startup; in
+# practice the inherited scenes pick up the new children automatically
+# via Godot's .tscn diff rules, so this is belt-and-braces only.
+@onready var _kills_label: Label = get_node_or_null("HUD/TopBar/HBox/KillsLabel") as Label
+@onready var _duration_label: Label = get_node_or_null("HUD/TopBar/HBox/DurationLabel") as Label
 @onready var _hint_label: Label = $HUD/HintLabel
 # v0.0.9 T122 — battle result panel (replaces the old ResultOverlay
 # label-only placeholder). Built at runtime so the .tscn stays small
@@ -443,6 +458,9 @@ func _start_battle() -> void:
 	_dmg_taken_by_friendly = 0
 	_friendly_kills = 0
 	_friendly_deaths = 0
+	# v0.0.11 T120-B — reset battle-time accumulator so a Restart from
+	# the result panel doesn't carry over the prior fight's timer.
+	_elapsed_battle_s = 0.0
 
 	# Spawn friendlies.
 	for entry in friendly_squad:
@@ -656,7 +674,25 @@ func _pick_camera_target() -> void:
 
 ## _process drives the per-frame camera position update. Camera2D's built-in
 ## smoothing handles the easing.
-func _process(_delta: float) -> void:
+##
+## v0.0.11 T120-B — also drives the HUD duration counter. Done here (not
+## in a dedicated tick) because _process is already firing every frame
+## anyway; one branch is cheaper than a second autoload listener. We
+## freeze the accumulator on pause AND on battle-end so the final
+## reading matches the result panel's duration_ms field.
+func _process(delta: float) -> void:
+	# v0.0.11 T120-B — battle elapsed time. Frozen when battle is over
+	# OR when TimeManager reports paused. We deliberately ignore
+	# get_speed() so 4× battles still tick at real wall-clock pace —
+	# else the player would think a 30-second fight took 7 seconds.
+	var paused: bool = false
+	if TimeManager != null and TimeManager.has_method("is_paused"):
+		paused = TimeManager.is_paused()
+	var frozen: bool = (not _battle_active) or paused
+	_elapsed_battle_s = BattleHudTopBar.tick_elapsed(_elapsed_battle_s, delta, frozen)
+	if _duration_label != null:
+		_duration_label.text = BattleHudTopBar.format_duration_mmss(_elapsed_battle_s)
+
 	if _camera == null:
 		return
 	if _camera_target == null or not is_instance_valid(_camera_target) \
@@ -773,7 +809,15 @@ func _finish_battle(result: String) -> void:
 	# fields are best-effort: accumulators only count events that fired
 	# while _battle_active was true, so a battle that ends on the very
 	# first hit still reports sensible non-NaN numbers.
-	var duration_ms: int = max(0, Time.get_ticks_msec() - _battle_started_at_ms)
+	#
+	# v0.0.11 T120-B — duration_ms now sources from the _elapsed_battle_s
+	# accumulator (which respects pause + battle-end freeze) instead of
+	# raw wall-clock delta. This makes the result panel's duration
+	# reading match exactly what the HUD timer was showing the moment
+	# the fight ended — previously a 30 s fight that included a 10 s
+	# pause would show "00:30" on the HUD but report 40 000 ms in the
+	# result panel.
+	var duration_ms: int = max(0, int(round(_elapsed_battle_s * 1000.0)))
 	var stats := {
 		"battle_id": _battle_id,
 		"friendly_alive": _count_alive(_friendly_units),
@@ -790,6 +834,16 @@ func _finish_battle(result: String) -> void:
 
 	print("[BattleScene] Battle ended: %s | %s" % [result, stats])
 
+	# v0.0.11 T120-B — refresh the HUD so StatusLabel transitions from
+	# FIGHTING → VICTORY/DEFEAT. Pre-existing v0.0.9 latent bug: the
+	# last unit_died fired _update_hud() while _battle_active was still
+	# true (StatusLabel stayed "FIGHTING"), then we set _battle_active
+	# = false here without ever refreshing again. Visible in screenshots
+	# at battle_end_*_steady — top-bar still read FIGHTING under the
+	# VICTORY result panel. Fix it here, in the same commit, since the
+	# new top-bar work touched _update_hud anyway.
+	_update_hud()
+
 	# Result panel auto-shows because it subscribes to battle_ended in
 	# its own _ready. We don't drive it directly here so the same path
 	# works for tests that emit synthetic battle_ended without a
@@ -803,6 +857,13 @@ func _update_hud() -> void:
 	var e_alive: int = _count_alive(_enemy_units)
 	_friendly_count_label.text = "🟦 %d/%d" % [f_alive, _friendly_units.size()]
 	_enemy_count_label.text = "🟥 %d/%d" % [e_alive, _enemy_units.size()]
+	# v0.0.11 T120-B — refresh kill counter on every HUD update (which is
+	# every death event + battle start/end). Don't touch the duration
+	# label here — that one ticks every frame in _process, so writing it
+	# from _update_hud would race against the _process write at the
+	# exact frame a kill happens.
+	if _kills_label != null:
+		_kills_label.text = BattleHudTopBar.build_kill_text(_friendly_kills, _friendly_deaths)
 	if _battle_active:
 		_status_label.text = "FIGHTING"
 		_status_label.modulate = Color(0.95, 0.85, 0.10)
