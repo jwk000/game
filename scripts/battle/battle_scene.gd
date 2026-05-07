@@ -279,6 +279,12 @@ var _speed_panel: SpeedPanel = null
 var _unit_selector: UnitSelector = null
 var _unit_info_panel: UnitInfoPanel = null
 
+# v0.0.20 T133 — battle SFX conductor. Subscribes to EventBus signals
+# and pumps routed paths into AudioManager.play_sfx. Held as a member
+# only so we can null-check on _exit_tree; it self-cleans up via
+# scene-tree parenting.
+var _sfx_conductor: BattleSfxConductor = null
+
 
 # ─── Lifecycle ───────────────────────────────────────────────────────────────
 
@@ -317,6 +323,13 @@ func _ready() -> void:
 	# routes input and reads our get_all_live_units().
 	_setup_unit_info_panel()
 	_setup_unit_selector()
+
+	# v0.0.20 T133 — instantiate the SFX conductor. It subscribes to
+	# EventBus battle signals on its own _ready and pushes routed
+	# paths into AudioManager.play_sfx. AudioManager silent-fails on
+	# missing files, so this is safe to ship before the audio
+	# sub-team ships sfx_combat_*.wav etc.
+	_setup_battle_sfx_conductor()
 
 	# T100.6: Init pathfinding context BEFORE spawning units so they pick it up
 	# on first physics tick. Default 30×30 grass map (no terrain features yet).
@@ -647,6 +660,26 @@ func _setup_unit_selector() -> void:
 	_unit_selector.battle_scene = self
 	_unit_selector.camera = _camera
 	add_child(_unit_selector)
+
+
+## v0.0.20 T133 — install the battle SFX conductor. The conductor
+## subscribes to EventBus battle signals (unit_damaged / unit_died /
+## battle_ended / battle_paused / battle_resumed / battle_speed_changed)
+## and routes them through BattleSfxRouter to AudioManager.play_sfx.
+##
+## Why it's a child of BattleScene + not an autoload:
+##   - State (per-path last-play timestamps for throttling) is
+##     battle-scoped — restarting clears the throttle window
+##     naturally because the old Conductor queue_free's with the
+##     old BattleScene.
+##   - Lets multiple Conductors coexist if a future scenario nests
+##     battles (training-room previews etc.).
+##   - Pure-data routing logic lives in BattleSfxRouter (RefCounted,
+##     all static) so the policy is unit-testable without a Node.
+func _setup_battle_sfx_conductor() -> void:
+	_sfx_conductor = BattleSfxConductor.new()
+	_sfx_conductor.name = "BattleSfxConductor"
+	add_child(_sfx_conductor)
 
 
 ## v0.0.7 T113-A — set up the CameraShake child and wire it to
