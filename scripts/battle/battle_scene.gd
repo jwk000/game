@@ -118,6 +118,18 @@ func get_all_live_units() -> Array:
 @onready var _result_back_button: Button = $HUD/ResultOverlay/VBox/BackButton
 @onready var _result_restart_button: Button = $HUD/ResultOverlay/VBox/RestartButton
 
+# v0.0.8 T120 — battle time-control panel (right-top corner).
+# Built at runtime so we don't have to hand-edit the .tscn for every
+# style tweak; SpeedPanel.gd owns its own layout.
+var _speed_panel: SpeedPanel = null
+
+# v0.0.8 T120 — click-to-select adapter and the stats panel that
+# subscribes to its events. UnitSelector lives under BattleScene (Node2D
+# tree) so it can pull world transforms; UnitInfoPanel lives under HUD
+# (CanvasLayer) so it renders above the world.
+var _unit_selector: UnitSelector = null
+var _unit_info_panel: UnitInfoPanel = null
+
 
 # ─── Lifecycle ───────────────────────────────────────────────────────────────
 
@@ -133,6 +145,18 @@ func _ready() -> void:
 
 	# Listen to EventBus for unit deaths.
 	EventBus.unit_died.connect(_on_unit_died)
+
+	# v0.0.8 T120 — install the SpeedPanel into the HUD CanvasLayer.
+	# Built before _start_battle so the player sees the controls from
+	# t=0 even if they want to start in slow-mo.
+	_setup_speed_panel()
+
+	# v0.0.8 T120 — info panel + click-to-select.
+	# UnitInfoPanel sits in the HUD (CanvasLayer, screen-space). The
+	# selector is a plain Node child of BattleScene because it just
+	# routes input and reads our get_all_live_units().
+	_setup_unit_info_panel()
+	_setup_unit_selector()
 
 	# T100.6: Init pathfinding context BEFORE spawning units so they pick it up
 	# on first physics tick. Default 30×30 grass map (no terrain features yet).
@@ -196,6 +220,10 @@ func _exit_tree() -> void:
 	# v0.0.7 T113-A — drop screen-shake hook too.
 	if EventBus.unit_damaged.is_connected(_on_any_unit_damaged):
 		EventBus.unit_damaged.disconnect(_on_any_unit_damaged)
+	# v0.0.8 T120 — reset TimeManager so a paused or 4× battle doesn't
+	# leak into the menu / next scene. Engine.time_scale is process-wide.
+	if Engine.has_singleton("TimeManager") or get_node_or_null("/root/TimeManager") != null:
+		TimeManager.reset()
 
 
 func _input(event: InputEvent) -> void:
@@ -305,6 +333,42 @@ func _setup_camera_follow() -> void:
 	_pick_camera_target()
 	# v0.0.7 T113-A — install screen-shake driver on the same camera.
 	_setup_screen_shake()
+
+
+## v0.0.8 T120 — instantiate SpeedPanel and parent it under the HUD
+## CanvasLayer so it renders above the world / Battlefield. SpeedPanel
+## owns all of its own layout / styling / EventBus wiring; we just
+## attach it. No state is stored beyond the _speed_panel reference,
+## which is used by tests and (in the future) for a "hide HUD"
+## screenshot mode.
+func _setup_speed_panel() -> void:
+	if _hud == null:
+		return
+	_speed_panel = SpeedPanel.new()
+	_speed_panel.name = "SpeedPanel"
+	_hud.add_child(_speed_panel)
+
+
+## v0.0.8 T120 — info panel for the currently-selected unit (bottom-left).
+## Like SpeedPanel, owns its own layout/styling and listens to EventBus.
+## Initially hidden; shown by EventBus.unit_selected from UnitSelector.
+func _setup_unit_info_panel() -> void:
+	if _hud == null:
+		return
+	_unit_info_panel = UnitInfoPanel.new()
+	_unit_info_panel.name = "UnitInfoPanel"
+	_hud.add_child(_unit_info_panel)
+
+
+## v0.0.8 T120 — click-to-select adapter. Routes mouse/touch input into
+## EventBus.unit_selected events. The actual hit-test uses BattleScene's
+## get_all_live_units() so we stay decoupled from how units are stored.
+func _setup_unit_selector() -> void:
+	_unit_selector = UnitSelector.new()
+	_unit_selector.name = "UnitSelector"
+	_unit_selector.battle_scene = self
+	_unit_selector.camera = _camera
+	add_child(_unit_selector)
 
 
 ## v0.0.7 T113-A — set up the CameraShake child and wire it to

@@ -31,6 +31,10 @@ signal battle_ended(battle_id: String, victor: String, stats: Dictionary)
 signal battle_paused()
 signal battle_resumed()
 signal battle_speed_changed(multiplier: float)
+## v0.0.8 T120 — UI selection events. unit may be null only briefly during
+## scene teardown; subscribers should always is_instance_valid-check.
+signal unit_selected(unit: Node)
+signal unit_deselected()
 
 # ─── Base Camp Signals ───────────────────────────────────────────────────────
 signal building_constructed(building_id: String, location: Vector2i)
