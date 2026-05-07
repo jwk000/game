@@ -40,12 +40,24 @@ const RIG_SCRIPT := preload("res://scripts/units/skeletal_unit_rig.gd")
 # or undead later just drops into place.
 const ATLAS_ROOT := "res://art/units_skeletal"
 
-# Race -> rig.json. New races register here when they ship their first
-# atlas. Mirrors UnitBase._try_setup_skeletal in scripts/units/unit_base.gd
-# so behaviour stays consistent with BattleScene.
+# Race -> rig.json fallback. New races register here when they ship
+# their first atlas. Mirrors UnitBase._try_setup_skeletal in
+# scripts/units/unit_base.gd so behaviour stays consistent with
+# BattleScene.
 const RIG_BY_RACE := {
 	"human": "res://data/rigs/human_v2.json",
 }
+
+
+# Per-unit rig path lookup (mirrors UnitBase logic). If a file exists
+# at res://data/rigs/<unit_id>.json, prefer that over the race default.
+# This is how non-humanoids (catapult, gryphon, ...) opt out of the
+# shared skeleton.
+func _resolve_rig_path(race: String, unit_id: String) -> String:
+	var per_unit := "res://data/rigs/%s.json" % unit_id
+	if FileAccess.file_exists(per_unit):
+		return per_unit
+	return RIG_BY_RACE.get(race, "")
 
 # ── Layout constants ──────────────────────────────────────────────────────
 const PANEL_WIDTH := 260
@@ -161,9 +173,13 @@ func _discover_units() -> Array:
 			continue
 		if not root.current_is_dir():
 			continue
-		# Skip races without a rig binding — we can't preview them.
+		# Skip races without a rig fallback unless the directory might
+		# contain per-unit rig overrides (handled by _resolve_rig_path
+		# at load time).
 		if not RIG_BY_RACE.has(race):
-			continue
+			# Still include — per-unit rig may exist; load_rig will
+			# warn if neither the per-unit nor race default resolves.
+			pass
 		var race_dir := DirAccess.open(ATLAS_ROOT + "/" + race)
 		if race_dir == null:
 			continue
@@ -372,7 +388,7 @@ func _load_unit(idx: int) -> void:
 		_rig = null
 
 	var rig: Node2D = RIG_SCRIPT.new()
-	rig.set("rig_path", RIG_BY_RACE.get(entry.race, ""))
+	rig.set("rig_path", _resolve_rig_path(entry.race, entry.unit_id))
 	rig.set("race", entry.race)
 	rig.set("unit_id", entry.unit_id)
 	rig.set("auto_play_idle", false)   # we drive playback ourselves

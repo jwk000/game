@@ -53,20 +53,51 @@ from typing import Dict, List, Optional, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 ATLAS_INFER = REPO_ROOT / "tools/art/atlas_infer.py"
+ATLAS_GRID = REPO_ROOT / "tools/art/atlas_grid.py"
 ART_ROOT = REPO_ROOT / "art/units_skeletal/human"
+RIG_DIR = REPO_ROOT / "data/rigs"
 
 # Default model. Phase 3 H1 was generated with Gemini 3.1 flash-image-preview.
 GEMINI_MODEL = "gemini/gemini-3.1-flash-image-preview"
 
-# How many times to retry if atlas_infer doesn't find 12 components.
+# How many times to retry if atlas_infer doesn't find the expected number
+# of bones.
 MAX_ATTEMPTS = 3
 
 
 @dataclass
 class UnitDef:
+    """Humanoid (12-bone) unit. Uses atlas_infer.py + free-form
+    disassembly prompt template. Subclass `GridUnitDef` instead for
+    non-humanoid rigs that need a fixed grid layout."""
     unit_id: str
     description: str   # Goes into the §4.1 prompt {CHARACTER_DESCRIPTION_FOR_THIS_UNIT} slot.
     weapon_hint: str   # English weapon noun-phrase used in the disassembly clause.
+    pipeline: str = "humanoid"
+
+
+@dataclass
+class GridUnitDef:
+    """Non-humanoid unit (catapult, gryphon, golem, ...). Uses
+    atlas_grid.py: prompt instructs Gemini to draw exactly one part
+    per fixed grid cell, then we flood-fill INSIDE each cell to
+    extract bboxes. Way more reliable than free-form spatial
+    classification when the body plan has no shared anatomy
+    convention.
+    """
+    unit_id: str
+    rig_id: str         # Resolves to data/rigs/<rig_id>.json.
+    grid: Tuple[int, int]   # (ncols, nrows). Must equal len(cell_layout).
+    cell_layout: List[Tuple[str, str]]   # Row-major list of
+                                          # (bone_name, prompt_blurb).
+                                          # Use bone="_skip" + blurb="" to
+                                          # leave a cell empty.
+    expected_bones: int        # Count of non-skip bones (used for retry-loop scoring).
+    style: str = (
+        "clean cartoon vector art, 2-3px black outlines, flat colours, "
+        "soft upper-left lighting, restricted 16-colour palette"
+    )
+    pipeline: str = "grid"
 
 
 # The §4.1 generic prompt template, copied verbatim from
@@ -240,12 +271,180 @@ UNITS: Dict[str, UnitDef] = {
         ),
         weapon_hint="a long two-handed greatsword with a gold cross-guard",
     ),
+
+    # ── Non-humanoid grid-pipeline units ────────────────────────────────
+    # H6 catapult: 5 bones laid out in a 3x2 grid.
+    #   Row 1: base_chassis (large)   | wheels       | weight_box
+    #   Row 2: arm_throw              | banner       | (empty)
+    "h6_catapult": GridUnitDef(
+        unit_id="h6_catapult",
+        rig_id="h6_catapult",
+        grid=(3, 2),
+        expected_bones=5,
+        cell_layout=[
+            ("base_chassis",
+             "the WOODEN FRAME / chassis of an Iron Pact siege catapult: "
+             "a low rectangular timber frame (deep brown wood #8B5A3C) "
+             "with diagonal cross-braces, dark iron reinforcement bands "
+             "(#4A4A4A), no wheels, no throwing arm, no counterweight, "
+             "no banner — JUST the frame itself, drawn in profile so "
+             "both side panels are visible."),
+            ("wheels",
+             "TWO matching wooden cart-wheels drawn side-by-side as one "
+             "horizontal piece: dark wood spokes, iron rim, axle peg "
+             "between them. NO chassis, NO frame, NO ground."),
+            ("weight_box",
+             "a small SQUARE COUNTERWEIGHT box: heavy stone-filled "
+             "wooden crate with iron banding and a hinge ring on top "
+             "(it'll be hung from the chassis arm by the hinge ring). "
+             "Just the crate, no chains, no rope."),
+            ("arm_throw",
+             "a long wooden THROWING ARM with a basket / sling on top: "
+             "tall vertical wooden beam (dark brown), the upper end has "
+             "a small woven sling pouch holding a stone, the lower end "
+             "has a hinge ring for mounting. NO chassis, NO ropes."),
+            ("banner",
+             "a tall wooden FLAG POLE with a royal-blue (#4A90E2) "
+             "rectangular banner showing a small white kingdom cross. "
+             "Pole runs vertically; banner hangs from the top half. "
+             "JUST the pole + banner, no mounting hardware."),
+            ("_skip", ""),
+        ],
+        style=(
+            "clean cartoon vector art, 2-3px black outlines, flat "
+            "wood-and-iron palette, soft upper-left lighting, no "
+            "shading gradients other than a single 1-tone shadow per "
+            "surface, semi-pixel chibi proportions"
+        ),
+    ),
+
+    # H7 gryphon rider: 7 bones laid out in a 3x3 grid (with 2 empty).
+    #   Row 1: mount_body (large)     | wing_left    | wing_right
+    #   Row 2: rider_torso            | rider_arm    | rider_leg
+    #   Row 3: weapon_hammer          | (empty)      | (empty)
+    "h7_gryphon_rider": GridUnitDef(
+        unit_id="h7_gryphon_rider",
+        rig_id="h7_gryphon_rider",
+        grid=(3, 3),
+        expected_bones=7,
+        cell_layout=[
+            ("mount_body",
+             "the BODY of a gryphon (lion + eagle hybrid) WITHOUT wings, "
+             "WITHOUT rider: golden-brown lion rear quarters + creamy "
+             "white feathered eagle front quarters and head with a "
+             "fierce beak and golden eye. Side-profile, no wings, no "
+             "saddle, no human."),
+            ("wing_left",
+             "a single LEFT wing of the gryphon, viewed in profile: "
+             "wide spread feathered wing, white #F8F8FF feathers with "
+             "darker grey wingtip, NO body attached. The wing should "
+             "look like it could be glued onto a body — show the "
+             "shoulder root cleanly."),
+            ("wing_right",
+             "a single RIGHT wing of the gryphon (mirror of wing_left): "
+             "white feathers, grey tip, shoulder root visible, no body."),
+            ("rider_torso",
+             "an Iron Pact KNIGHT TORSO + HEAD ONLY (no arms, no legs): "
+             "polished steel breastplate (#C0C0C0) over chainmail, "
+             "royal-blue (#4A90E2) short cape attached at the shoulders, "
+             "pot helm with cheek guards revealing a stern face, no "
+             "weapon, NO arms attached, NO legs attached."),
+            ("rider_arm",
+             "a single human KNIGHT ARM holding nothing: full plate "
+             "pauldron + bracer + gauntleted fist, royal-blue cloth "
+             "wrap at the elbow. Arm shown straight, hand open ready "
+             "to grip a weapon. NO body, NO weapon."),
+            ("rider_leg",
+             "a single armoured KNIGHT LEG straddling something (knee "
+             "slightly bent inward as if gripping a saddle): plate "
+             "greaves over chainmail, leather riding boot. JUST the "
+             "leg, no body, no saddle."),
+            ("weapon_hammer",
+             "a heavy two-handed WAR HAMMER: long wooden haft with "
+             "leather grip wrap, large iron hammer head with a flat "
+             "striking face and a small spike on the back. Vertical "
+             "orientation, head at the top."),
+            ("_skip", ""),
+            ("_skip", ""),
+        ],
+        style=(
+            "clean cartoon vector art, 2-3px black outlines, flat "
+            "colours, soft upper-left lighting, restricted 16-colour "
+            "palette, semi-pixel chibi proportions"
+        ),
+    ),
 }
+
+
+# --- Grid prompt template (non-humanoid rigs) ----------------------------
+#
+# Used by atlas_grid.py-driven units. Forces a strict grid layout so
+# we can flood-fill bbox-per-cell without spatial heuristics.
+
+GRID_PROMPT_TEMPLATE = """A grid-layout PARTS DIAGRAM for a 2D top-down
+RTS game asset. Single image 1024x1024 pixels, pure white background
+(#FFFFFF, no gradient, no shadow, no ground).
+
+This is NOT a hero illustration. The image is split into an EXACT
+{GRID_NCOLS}-column by {GRID_NROWS}-row grid (cell size
+{CELL_W}x{CELL_H} pixels). Every cell shows ONE clearly separated
+piece of the asset, drawn floating on a pure white cell background
+with a 24-pixel gutter of pure white between cells. NO part may
+cross a cell boundary; every part fits well inside its cell.
+
+ABSOLUTELY NO TEXT, NO LABELS, NO NUMBERS, NO ANNOTATIONS, NO
+ARROWS, NO GRID LINES anywhere on the image. The image must contain
+ONLY the artwork pixels of each part on white.
+
+Cell layout (read top-left to bottom-right, row by row):
+{CELL_LIST}
+
+Style: {STYLE}.
+
+Theme / colour palette: {THEME}.
+
+Critical: each part must have at least 24 pixels of pure white
+space surrounding it. A flood-fill bounding-box extractor scans
+each cell independently — if a part bleeds into the gutter, the
+adjacent cell's part will be merged with it and the asset is
+unusable. Avoid drawing the assembled asset as one piece; THIS IS
+A DISASSEMBLY DIAGRAM."""
 
 
 # --- Pipeline -----------------------------------------------------------
 
-def render_prompt(unit: UnitDef) -> str:
+def render_prompt(unit) -> str:
+    if isinstance(unit, GridUnitDef):
+        ncols, nrows = unit.grid
+        cell_w = 1024 // ncols
+        cell_h = 1024 // nrows
+        cell_lines = []
+        for i, (bone, blurb) in enumerate(unit.cell_layout):
+            row = i // ncols
+            col = i % ncols
+            label = f"  Row {row + 1}, col {col + 1}"
+            if bone == "_skip" or not blurb:
+                cell_lines.append(f"{label}: empty cell (leave pure white)")
+            else:
+                cell_lines.append(f"{label}: {blurb}")
+        # The grid template needs THEME interpolated; for non-humanoids
+        # we treat description-equivalent metadata via separate fields
+        # — see h6/h7 entries.
+        # We compose THEME from the unit's `style` + a "theme" fallback
+        # from cell content; simplest approach: ask the user to embed
+        # the theme directly in the first cell blurb. Here we just use
+        # `unit.style` for both style and theme prefix.
+        theme = "see per-cell blurbs for character-specific colour cues"
+        return (
+            GRID_PROMPT_TEMPLATE
+            .replace("{GRID_NCOLS}", str(ncols))
+            .replace("{GRID_NROWS}", str(nrows))
+            .replace("{CELL_W}", str(cell_w))
+            .replace("{CELL_H}", str(cell_h))
+            .replace("{CELL_LIST}", "\n".join(cell_lines))
+            .replace("{STYLE}", unit.style)
+            .replace("{THEME}", theme)
+        )
     return (
         PROMPT_TEMPLATE
         .replace("{WEAPON_HINT}", unit.weapon_hint)
@@ -314,6 +513,46 @@ def run_atlas_infer(
     return n_components, n_bones
 
 
+def run_atlas_grid(
+    atlas_png: Path,
+    out_json: Path,
+    rgba_out: Path,
+    overlay_out: Path,
+    rig_path: Path,
+    bone_order: List[str],
+    grid: Tuple[int, int],
+) -> int:
+    """Run atlas_grid.py; return n_bones_written (parsed from stdout).
+
+    Unlike atlas_infer, the cell count is fixed, so n_bones_written
+    == len(bone_order) for a perfect run; anything less means a cell
+    contained no detectable component (Gemini left it blank or merged
+    two parts in one cell).
+    """
+    cmd = [
+        sys.executable, str(ATLAS_GRID),
+        "--image", str(atlas_png),
+        "--rig", str(rig_path),
+        "--bone-order", ",".join(bone_order),
+        "--grid", f"{grid[0]}x{grid[1]}",
+        "--out-json", str(out_json),
+        "--rgba-out", str(rgba_out),
+        "--debug-overlay", str(overlay_out),
+    ]
+    print(f"  [atlas_grid] {atlas_png.name} → {out_json.name}")
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    out = result.stdout + "\n" + result.stderr
+    n_bones = 0
+    m = re.search(r"\((\d+)/(\d+) bones\)", out)
+    if m:
+        n_bones = int(m.group(1))
+    print(f"  [atlas_grid] bones_written={n_bones}")
+    if result.returncode not in (0, 2):
+        for ln in out.splitlines()[-15:]:
+            print(f"      {ln}")
+    return n_bones
+
+
 def generate_unit(
     unit_id: str,
     force: bool = False,
@@ -340,7 +579,10 @@ def generate_unit(
     prompt = render_prompt(unit)
     (log_dir / "prompt.txt").write_text(prompt)
 
-    best: Optional[Tuple[int, int, Path, Path, Path, Path]] = None  # (score, attempt, png, json, rgba, overlay)
+    is_grid = isinstance(unit, GridUnitDef)
+    expected = (unit.expected_bones if is_grid else 12)
+
+    best: Optional[Tuple[int, int, Path, Path, Path, Path]] = None
 
     for attempt in range(1, max_attempts + 1):
         print(f"\n[{unit_id}] attempt {attempt}/{max_attempts}")
@@ -353,25 +595,29 @@ def generate_unit(
             print(f"  [{unit_id}] mediakit failed, retrying")
             continue
 
-        n_components, n_bones = run_atlas_infer(
-            atlas_png, atlas_json, atlas_rgba, atlas_overlay,
-        )
-
-        # Score: bones_written has highest weight (since 12 bones means
-        # all bones got matched), then component count proximity to 12.
-        # Prefer >= 12 components (allows extras to be ignored) over <12.
-        if n_components < 0:
-            score = -1000
-        else:
+        if is_grid:
+            bone_order = [b for b, _ in unit.cell_layout]
+            rig_path = RIG_DIR / f"{unit.rig_id}.json"
+            n_bones = run_atlas_grid(
+                atlas_png, atlas_json, atlas_rgba, atlas_overlay,
+                rig_path, bone_order, unit.grid,
+            )
             score = n_bones * 100
-            # Penalty for being far from 12 components (above 12 = small penalty,
-            # below 12 = larger penalty since we'll be missing bones)
-            if n_components < 12:
-                score -= (12 - n_components) * 20
+        else:
+            n_components, n_bones = run_atlas_infer(
+                atlas_png, atlas_json, atlas_rgba, atlas_overlay,
+            )
+            if n_components < 0:
+                score = -1000
             else:
-                score -= (n_components - 12) * 5
+                score = n_bones * 100
+                if n_components < 12:
+                    score -= (12 - n_components) * 20
+                else:
+                    score -= (n_components - 12) * 5
 
-        print(f"  [{unit_id}] attempt {attempt} score={score}")
+        print(f"  [{unit_id}] attempt {attempt} score={score} "
+              f"(bones {n_bones}/{expected})")
 
         if best is None or score > best[0]:
             best = (
@@ -383,8 +629,9 @@ def generate_unit(
                 atlas_overlay,
             )
 
-        if n_bones == 12:
-            print(f"  [{unit_id}] perfect (12/12 bones), stopping early")
+        if n_bones >= expected:
+            print(f"  [{unit_id}] perfect ({expected}/{expected} bones), "
+                  "stopping early")
             break
 
     if best is None:
@@ -396,6 +643,15 @@ def generate_unit(
         f"\n[{unit_id}] selecting attempt {attempt} (score={score}). "
         "Copying to canonical filenames."
     )
+    if not png.exists():
+        print(f"[{unit_id}] best attempt's PNG missing — failure")
+        return False
+    if not jsn.exists():
+        # atlas_grid / atlas_infer crashed before writing json; we
+        # can still keep the PNG for diagnosis but the asset isn't
+        # usable. Don't overwrite the canonical files.
+        print(f"[{unit_id}] best attempt's atlas.json missing — failure")
+        return False
     shutil.copy2(png, final_atlas)
     shutil.copy2(jsn, final_json)
     if rgba.exists():
@@ -403,7 +659,6 @@ def generate_unit(
     if overlay.exists():
         shutil.copy2(overlay, final_overlay)
 
-    # Quick sanity print of the produced atlas.json bone count.
     try:
         meta = json.loads(final_json.read_text())
         print(

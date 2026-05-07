@@ -1,0 +1,78 @@
+{
+  "rig_id": "h7_gryphon_rider",
+  "doc": "v0.0.7 — Gryphon Rider, the only flying unit in the Iron Pact roster. 7-layer rig combining a beast (lion-eagle hybrid) and a mounted knight: mount_body (root, gryphon torso + head), wing_left/wing_right (independent flap layers), rider_torso (knight upper body sitting on the gryphon back), rider_arm (the weapon-holding arm), rider_leg (visible leg straddling the mount), weapon_hammer (war hammer parented to rider_arm). Coordinate convention identical to human_v2 (atlas-pixel space, root at the visual foot of the assembly = bottom of the gryphon's body since the unit hovers and its actual feet rarely contact the ground).",
+
+  "target_size": [160, 160],
+  "target_size_doc": "Slightly bigger footprint than melee infantry: 1.25x to telegraph 'this is a flying threat'. Width matches height because the wings extend laterally. Per spec §1 H7 we also expect SkeletalUnitRig consumers to apply shadow_offset_y=+30 in BattleScene to draw the ground shadow below the airborne sprite — that's a UnitBase-level concern, not a rig concern.",
+
+  "bones": {
+    "mount_body":   {"parent": null, "z": 4,
+                     "doc": "Gryphon body (lion rear + eagle front + head). Root bone — animations bob the entire mount up/down for hovering, tilt forward in attack."},
+    "wing_left":    {"parent": "mount_body", "z": 2,
+                     "doc": "Far-side wing (character LEFT, screen-RIGHT given the lower-right facing). Lower z so it draws BEHIND the body during full flap."},
+    "wing_right":   {"parent": "mount_body", "z": 6,
+                     "doc": "Near-side wing. Higher z so it draws in FRONT of the body / rider during full flap."},
+    "rider_torso":  {"parent": "mount_body", "z": 5,
+                     "doc": "Knight torso + head sitting on the gryphon back. Slight idle sway, leans forward in attack."},
+    "rider_arm":    {"parent": "rider_torso", "z": 7,
+                     "doc": "Weapon-bearing arm. We treat it as ONE bone (no elbow joint) to keep the gryphon rig compact — this rider rarely needs forearm flex; arm rotation around the shoulder gives enough impact for the hammer swing."},
+    "rider_leg":    {"parent": "mount_body", "z": 5,
+                     "doc": "Visible knight leg straddling the gryphon. Mostly static — small idle bob to follow rider_torso. Parented to mount_body (not rider_torso) so it tracks the gryphon's motion, not the torso's."},
+    "weapon_hammer":{"parent": "rider_arm", "z": 8,
+                     "doc": "War hammer. Pivot at grip; head extends forward in the swing arc."}
+  },
+
+  "animations": {
+    "idle": {
+      "duration": 2.0, "loop": true, "fps_hint": 4,
+      "doc": "Hover: gryphon bobs +-3 px vertically, wings flap with low amplitude (+-15 deg), rider sits still. Hammer rotated 180 deg so the head points down (carried-at-side pose) instead of straight up like the atlas pose.",
+      "tracks": {
+        "mount_body.y_offset": [[0.0, 0.0], [0.5, -3.0], [1.0, 0.0], [1.5, -3.0], [2.0, 0.0]],
+        "wing_left.rotation":  [[0.0, 0.0], [0.5,  20.0], [1.0, 0.0], [1.5,  20.0], [2.0, 0.0]],
+        "wing_right.rotation": [[0.0, 0.0], [0.5, -20.0], [1.0, 0.0], [1.5, -20.0], [2.0, 0.0]],
+        "rider_torso.y_offset": [[0.0, 0.0], [0.5, -1.0], [1.0, 0.0], [1.5, -1.0], [2.0, 0.0]],
+        "weapon_hammer.rotation": [[0.0, 180.0], [2.0, 180.0]]
+      }
+    },
+
+    "walk": {
+      "duration": 0.5, "loop": true, "fps_hint": 12,
+      "doc": "Hovering forward flight: faster, deeper wing flaps (+-35 deg), bigger body bob (+-5 px), no leg cycle (it's airborne). Hammer remains held-at-side (180 deg).",
+      "tracks": {
+        "mount_body.y_offset": [[0.0, 0.0], [0.25, -5.0], [0.5, 0.0]],
+        "wing_left.rotation":  [[0.0, -10.0], [0.25, 35.0], [0.5, -10.0]],
+        "wing_right.rotation": [[0.0,  10.0], [0.25,-35.0], [0.5,  10.0]],
+        "rider_torso.y_offset": [[0.0, 0.0], [0.25, -2.0], [0.5, 0.0]],
+        "weapon_hammer.rotation": [[0.0, 180.0], [0.5, 180.0]]
+      }
+    },
+
+    "attack": {
+      "duration": 0.7, "loop": false, "fps_hint": 8,
+      "doc": "Diving hammer-strike: gryphon tilts forward (mount rotation +20), drops (y_offset +6) at peak dive, rider arm swings the hammer in a wide arc (rider_arm 0 -> -120 wind, +30 strike, back to 0), wings fold back during dive (-30) then snap open (+15) for the recovery beat. Hammer follows the arm + tilts further (+45) for the follow-through.",
+      "tracks": {
+        "mount_body.rotation":  [[0.0,  0.0], [0.3,  20.0], [0.45, 20.0], [0.7, 0.0]],
+        "mount_body.y_offset":  [[0.0,  0.0], [0.3,   6.0], [0.45,  4.0], [0.7, 0.0]],
+        "wing_left.rotation":   [[0.0,  0.0], [0.3, -30.0], [0.45,-30.0], [0.55, 15.0], [0.7, 0.0]],
+        "wing_right.rotation":  [[0.0,  0.0], [0.3,  30.0], [0.45, 30.0], [0.55,-15.0], [0.7, 0.0]],
+        "rider_torso.rotation": [[0.0,  0.0], [0.3,  15.0], [0.45, 15.0], [0.7, 0.0]],
+        "rider_arm.rotation":   [[0.0,  0.0], [0.3,-120.0], [0.45, 30.0], [0.7, 0.0]],
+        "weapon_hammer.rotation":[[0.0,180.0], [0.3,250.0], [0.45,100.0], [0.7,180.0]]
+      }
+    },
+
+    "death": {
+      "duration": 1.2, "loop": false, "fps_hint": 4,
+      "doc": "Gryphon plummets: wings fold inward (left -90 / right +90), body rotates forward 60 deg as it falls, sinks 30 px (more than humanoids because it was airborne), rider tumbles sideways (rider_torso +25 deg), hammer flies off (-180 deg spin). Slightly longer than humanoid death (1.2s vs 1.0s) to convey the fall arc.",
+      "tracks": {
+        "mount_body.rotation":  [[0.0, 0.0], [0.6, 30.0], [1.2, 60.0]],
+        "mount_body.y_offset":  [[0.0, 0.0], [0.6, 12.0], [1.2, 30.0]],
+        "wing_left.rotation":   [[0.0, 0.0], [1.2, -90.0]],
+        "wing_right.rotation":  [[0.0, 0.0], [1.2,  90.0]],
+        "rider_torso.rotation": [[0.0, 0.0], [1.2,  25.0]],
+        "rider_arm.rotation":   [[0.0, 0.0], [1.2,  60.0]],
+        "weapon_hammer.rotation":[[0.0,180.0], [0.4,90.0], [1.2,0.0]]
+      }
+    }
+  }
+}

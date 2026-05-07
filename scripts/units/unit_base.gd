@@ -882,13 +882,28 @@ func _try_build_skeletal_rig(body_diameter: float) -> bool:
 		return false
 	if not ResourceLoader.exists(atlas_img):
 		return false
-	# Race → rig.json. Only humans have a v2 rig today; once orcs ship
-	# their own atlases we'll add an orc_v1 entry. Hero races may share
-	# human_v2 (same body plan, scaled larger via UnitData/rig target_size).
+	# Resolve rig_id with two-tier lookup:
+	#   1. Per-unit override (data/rigs/<unit_id>.json) — used by
+	#      non-humanoids (catapult, gryphon, future siege/mounts) that
+	#      can't share the 12-bone humanoid skeleton. The lookup key is
+	#      the unit_id itself: e.g. h6_catapult ⇒ rig path
+	#      data/rigs/h6_catapult.json; h7_gryphon_rider ⇒
+	#      data/rigs/h7_gryphon_rider.json. If a file at that path
+	#      exists, we use it without consulting the race table at all.
+	#   2. Race default — humans → human_v2, orcs → orc_v1 (when it
+	#      ships), etc. Hero races may share human_v2 (same body plan,
+	#      scaled larger via target_size).
+	# Why per-unit before race? It keeps the configuration data-driven
+	# (drop a rig.json at the magic path and the unit picks it up
+	# automatically) and avoids hard-coding unit_ids into UnitBase.
 	var rig_id := ""
-	match race_str:
-		"human": rig_id = "human_v2"
-		_: rig_id = ""
+	var per_unit_rig := "res://data/rigs/%s.json" % data.unit_id
+	if FileAccess.file_exists(per_unit_rig):
+		rig_id = String(data.unit_id)
+	else:
+		match race_str:
+			"human": rig_id = "human_v2"
+			_: rig_id = ""
 	if rig_id == "":
 		return false
 	var rig_path := "res://data/rigs/%s.json" % rig_id

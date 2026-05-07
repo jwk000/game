@@ -1,0 +1,66 @@
+{
+  "rig_id": "h6_catapult",
+  "doc": "v0.0.7 — Catapult siege engine. 5-layer non-humanoid rig: base_chassis (root + frame), wheels (two-wheel pair drawn as one piece), weight_box (counterweight at the rear), arm_throw (the throwing arm with basket), banner (flag pole). Coordinate convention identical to human_v2 (atlas-pixel space, root at foot anchor). UNLIKE human_v2 we do NOT use any of the limb names — this rig is mechanical, not anatomical.",
+
+  "target_size": [144, 144],
+  "target_size_doc": "Catapult is wider than it is tall (chassis + wheels). Slightly larger footprint than the standard 128x160 melee unit because it occupies its own hex tile and physically wider than human_v2 silhouettes.",
+
+  "bones": {
+    "base_chassis": {"parent": null, "z": 4,
+                     "doc": "Wooden frame holding everything. Animations rotate / shake the chassis to convey movement and impact."},
+    "wheels":       {"parent": "base_chassis", "z": 3,
+                     "doc": "The two cart-wheels drawn as a single horizontal strip. We rotate this in walk to suggest rolling. z<chassis so wheel hubs draw behind the side frame poles."},
+    "weight_box":   {"parent": "base_chassis", "z": 2,
+                     "doc": "Stone-filled counterweight at the back of the throwing arm. z=2 puts it BEHIND the chassis, since the chassis frame conceals most of it from the front-quarter camera."},
+    "arm_throw":    {"parent": "base_chassis", "z": 5,
+                     "doc": "Throwing arm with the basket on top. Rest position points up-and-back (loaded). Rotates from rest -> +130 deg during attack to mimic the arm whipping forward."},
+    "banner":       {"parent": "base_chassis", "z": 6,
+                     "doc": "Royal-blue flag mounted on a side pole. Very lightweight rotation in idle / walk for life; in death we let it fall."}
+  },
+
+  "animations": {
+    "idle": {
+      "duration": 2.0, "loop": true, "fps_hint": 4,
+      "doc": "Loaded posture: throwing arm pulled to lowest position, wheels still, banner gently waves +-3 deg.",
+      "tracks": {
+        "banner.rotation":     [[0.0, 0.0], [1.0,  3.0], [2.0, 0.0]],
+        "base_chassis.y_offset": [[0.0, 0.0], [1.0, -1.0], [2.0, 0.0]]
+      }
+    },
+
+    "walk": {
+      "duration": 0.5, "loop": true, "fps_hint": 8,
+      "doc": "Rolling: wheels rotate continuously (well, lerp linearly across the loop — full rotation isn't critical since wheels are a static sprite, the impression is enough), chassis bobs +-1 px from terrain unevenness, banner sways harder.",
+      "tracks": {
+        "wheels.rotation":       [[0.0,  0.0], [0.5, 360.0]],
+        "base_chassis.y_offset": [[0.0,  0.0], [0.125, -2.0], [0.25, 0.0], [0.375, -2.0], [0.5, 0.0]],
+        "banner.rotation":       [[0.0, -5.0], [0.25, 5.0], [0.5, -5.0]]
+      }
+    },
+
+    "attack": {
+      "duration": 0.8, "loop": false, "fps_hint": 8,
+      "doc": "Throwing arm whips from rest (-30 deg pre-loaded) up to +130 deg, releases its payload, then snaps back. Chassis recoils by sliding 4 px backward and chassis tilts -5 deg from the impulse. Banner gets shaken harder. Weight_box swings down (counterweight) -120 deg to amplify the visual story.",
+      "tracks": {
+        "arm_throw.rotation":    [[0.0, -30.0], [0.4, 130.0], [0.55, 130.0], [0.8, -30.0]],
+        "weight_box.rotation":   [[0.0,   0.0], [0.4,-120.0], [0.55,-120.0], [0.8,   0.0]],
+        "base_chassis.x_offset": [[0.0,   0.0], [0.4,  -4.0], [0.55,   0.0], [0.8,   0.0]],
+        "base_chassis.rotation": [[0.0,   0.0], [0.4,  -5.0], [0.55,   2.0], [0.8,   0.0]],
+        "banner.rotation":       [[0.0,   0.0], [0.4, -20.0], [0.55,  10.0], [0.8,   0.0]]
+      }
+    },
+
+    "death": {
+      "duration": 1.0, "loop": false, "fps_hint": 4,
+      "doc": "Chassis collapses forward (rotates +50 deg, sinks 16 px). Throwing arm falls -150 deg (broken hinge). Weight_box falls -90. Wheels splay outward. Banner droops -45.",
+      "tracks": {
+        "base_chassis.rotation": [[0.0,  0.0], [1.0,  50.0]],
+        "base_chassis.y_offset": [[0.0,  0.0], [1.0,  16.0]],
+        "arm_throw.rotation":    [[0.0,  0.0], [0.5, -90.0], [1.0,-150.0]],
+        "weight_box.rotation":   [[0.0,  0.0], [1.0, -90.0]],
+        "wheels.rotation":       [[0.0,  0.0], [0.3,  80.0], [1.0, 30.0]],
+        "banner.rotation":       [[0.0,  0.0], [1.0, -45.0]]
+      }
+    }
+  }
+}
