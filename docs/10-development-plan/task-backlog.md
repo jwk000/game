@@ -56,11 +56,11 @@
 | T113-B 粒子 vfx（血溅 / 法术冲击 / 死亡尘云） | ⏸️ | - | 待美术线完成后接入 |
 | T120 战斗 HUD（单位选中信息面板） | ✅ | v0.0.8 | UnitSelector + UnitInfoPanel + 19 单测 |
 | T121 战术指令面板 | ⏸️ | - | 依赖 T120 |
-| T122 战斗结算界面 | ⏸️ | - | 依赖 T120 |
+| T122 战斗结算界面 | ✅ | v0.0.9 | BattleResultPanel + 6 stats + EventBus 自动驱动 + 11 单测 |
 | T123 暂停 + 慢放系统 | ✅ | v0.0.8 | TimeManager (0/0.5/1/2/4×) + SpeedPanel + 28 单测 |
 | T130-T132 Quality Gate | ⏸️ | - | 测试关 + 调优 + 验收 |
 
-**测试覆盖**：383 GUT 单元测试通过（v0.0.8）。
+**测试覆盖**：394 GUT 单元测试通过（v0.0.9）。
 
 **已交付版本**：
 - v0.0.1（commit `69556e7`）：M0 完整 + M1 部分（寻路 + 数据 + APK + 真机）
@@ -68,6 +68,7 @@
 - v0.0.3（commit `e344497`）：T103.2 + T110 + T111 + T112 + Effect 解析 + Auto-Cast AI + 模拟器里程碑（v003 截图 11 张 / 5v5 victory 27.4s / 0 友军阵亡）
 - v0.0.7（commit `7072223`）：T113-A 战斗手感三件套（CameraShake + 击中闪红 + 4 阶段尸体停留）+ 12 单测
 - v0.0.8（commit `66aab66`）：T120 单位选中信息面板 + T123 暂停慢放系统（4 档速度 + SpeedPanel）+ 47 新单测
+- v0.0.9（commit `pending`）：T122 战斗结算面板（BattleResultPanel + 6 项 stats + 11 新单测）
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 
@@ -415,14 +416,19 @@ T121  战术指令面板（5 战术 + 暂停 + 单选/多选）
   Skills:   [frontend-ui-ux]
   Category: visual-engineering
 
-T122  战斗结算界面（胜负 / 战利品 / 经验）
+T122  战斗结算界面（胜负 + stats）✅ v0.0.9
   Owner:    UI Designer
   Inputs:   04-combat 结算逻辑
-  Outputs:  scenes/ui/battle_result.tscn
+  Outputs:  scripts/ui/battle_result_panel.gd（class_name BattleResultPanel，560×520 程序化 Control）
+            scripts/battle/battle_scene.gd 加 5 个 stats 累加器 + _on_unit_damaged + 扩展 _finish_battle dict
+            scenes/battle/battle_scene.tscn 删除占位 ResultOverlay 4 节点
+            tests/unit/test_battle_result_panel.gd（11 case）
   Depends:  T120
-  Effort:   8-10 小时
+  Effort:   8-10 小时（实际 ~5 小时）
   Skills:   [frontend-ui-ux]
   Category: visual-engineering
+  Notes:    战利品 / 经验留待 T104 英雄系统 + 经济线接通后扩展；当前仅 6 项核心 stats
+            (Duration / Survivors / Casualties / Kills / Damage Dealt / Damage Taken)
 
 T123  暂停 + 慢放系统 ✅ v0.0.8
   Owner:    Gameplay Engineer

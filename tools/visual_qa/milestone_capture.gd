@@ -42,7 +42,7 @@ const V008_UI_TIMELINE := {
 }
 const OUT_DIR := "user://milestone_qa"
 const MAX_FRAMES := 3600  # 60s safety cap
-const VERSION_TAG := "v008"
+const VERSION_TAG := "v009"
 
 var _pending: Array = []   # [[label, fire_at_frame], ...]
 var _finish_at_frame: int = -1
@@ -107,15 +107,20 @@ func _on_unit_attacked(attacker, target, damage) -> void:
 		_schedule_capture("ranged_first_dmg%d" % int(damage), 2)
 
 # battle_ended(battle_id: String, victor: String, stats: Dictionary)
+# v0.0.9 T122: with the new BattleResultPanel we want a clean snapshot
+# of the stats grid AFTER the 0.20s fade-in tween settles. Capturing
+# at +4f shows the title mid-fade (good for UX validation) and at +30f
+# / +60f the panel is fully opaque with all 6 stat rows readable.
 func _on_battle_ended(battle_id, victor, stats) -> void:
 	if victory_captured:
 		return
 	victory_captured = true
 	var safe_victor := str(victor).replace(" ", "_")
-	_schedule_capture("battle_end_%s" % safe_victor, 4)
-	_schedule_capture("battle_end_%s_post" % safe_victor, 30)
-	# Allow 60 frames (1s) post-victory for banner to render.
-	_finish_at_frame = frame_count + 60
+	_schedule_capture("battle_end_%s_fade" % safe_victor, 4)
+	_schedule_capture("battle_end_%s_panel" % safe_victor, 30)
+	_schedule_capture("battle_end_%s_steady" % safe_victor, 60)
+	# Allow 90 frames (1.5s) post-victory for tween + capture pipeline.
+	_finish_at_frame = frame_count + 90
 	print("[MQA] battle_ended: id=%s victor=%s stats=%s" % [str(battle_id), str(victor), str(stats)])
 
 func _schedule_capture(label: String, delay_frames: int) -> void:

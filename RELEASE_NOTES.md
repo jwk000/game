@@ -11,6 +11,163 @@
 
 ---
 
+## v0.0.9 — 战斗结算面板 + 战斗统计
+
+**交付日期**：2026-05-07
+**对应里程碑**：M1 T122（战斗 UX 第二刀；T120 已交付，本期补结算视觉）
+**Git HEAD**：05fbe37（runtime + UI）/ a3668c3（11 单测）/ pending（docs + capture，下次 backfill 补）
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：战斗终于有了"结算感"。** v0.0.8 让玩家能在战斗中"指挥"，但战斗结束的视觉反馈仍然是占位级 —— 只有一个 96px 大字 "VICTORY!" / "DEFEAT" + 两个按钮，**没有任何战绩数据**。本版本把结算屏做成正经 RTS 弹窗：标题 + 6 行 stats + 操作按钮。
+
+#### 模块 A — 战斗统计累加器（BattleScene）
+
+要展示 stats，得先采集。在 `scripts/battle/battle_scene.gd` 新增 5 个累加字段 + 2 个聚合点：
+
+- `_battle_started_at_ms` — `_start_battle()` 时记录 `Time.get_ticks_msec()`
+- `_dmg_dealt_to_enemy` / `_dmg_taken_by_friendly` — 订阅 `EventBus.unit_damaged`，按 unit ∈ `_enemy_units` 还是 `_friendly_units` 分流累加
+- `_friendly_kills` / `_friendly_deaths` — 在 `_on_unit_died` 里按 victim faction 计数
+- `_finish_battle()` 把这些字段连同既有的 `friendly_alive / enemy_alive / friendly_total / enemy_total / duration_ms / battle_id` 一起塞进 `EventBus.battle_ended.emit(_battle_id, result, stats)` 的 stats dict
+
+**为什么用 `unit_damaged` 而不是 HP 差值？** 治疗会让 HP 上升，diff 就成了"净伤害"；用原始事件累加是"总输出/总承受"，这是 RTS 玩家熟悉的指标。
+
+**为什么累加器全在 BattleScene 而不是 UI panel？** 单一职责：BattleScene 已经持有 faction 数组和战斗 lifecycle，**它本来就是 stats 的天然 owner**；UI 只做展示，不该订阅 N 个细粒度信号。这也让 panel 的单测能传 fake stats dict，**完全不需要 BattleScene**。
+
+#### 模块 B — `BattleResultPanel`（程序化 Control）
+
+新增 `scripts/ui/battle_result_panel.gd`（class_name `BattleResultPanel`）：
+
+**构成**：
+- 全屏 Control（anchor 0,0 → 1,1），默认 `visible = false` + `mouse_filter = IGNORE`
+- `Dim` ColorRect alpha 0.65，覆盖整屏 + `MOUSE_FILTER_STOP`（结算时玩家不能误点世界）
+- 中央 `PanelContainer` 560×520，圆角 12 + 2px 边框，bg `(0.12, 0.14, 0.18, 0.96)`
+- VBox：
+  - **Title Label** font 96，"VICTORY!" 绿 (0.30, 0.85, 0.30) / "DEFEAT" 红 (0.95, 0.30, 0.30)
+  - **Stats GridContainer** 2 列：label 灰 + value 白，font 26
+    - Duration / Survivors / Casualties / Kills / Damage Dealt / Damage Taken
+  - **Spacer**
+  - **Actions HBox** 居中：Restart / Back to Menu，220×72，bg `(0.22, 0.26, 0.32)`，hover `(0.30, 0.36, 0.44)`
+
+**Tween fade-in 0.20s**（modulate.a 0 → 1）—— UX 上"咔哒一下盖下来"比硬切舒服很多。
+
+**自动订阅 `EventBus.battle_ended`**：单测可以不挂 BattleScene 就让 panel"听见"假信号；production 不用 BattleScene 主动调 `show_result()`。
+
+**对外 signals**：`restart_pressed` / `back_pressed` —— BattleScene 在 `_setup_battle_result_panel()` 接到自己已有的 `_on_restart_pressed` / `_on_back_to_menu_pressed`。**panel 不调 `get_tree().change_scene_to_file()`**，让单测无需真实 SceneTree。
+
+**测试钩子**：`get_title_text()` / `get_grid_pairs()` / `get_displayed_stats()` / `is_shown()` 公开 helper，避免单测 scrape 内部节点。
+
+#### 模块 C — 容错格式化
+
+stats dict 任何字段缺失（早退场战斗 / 崩溃恢复）都 render 成 `"—"` 而不是炸：
+
+- `_format_duration(-1)` → `"—"` / `27_400ms` → `"27s"` / `75_000ms` → `"1m 15s"`
+- `_format_survivors({})` → `"—"`（缺 friendly_alive 或 friendly_total 任一就 fallback）
+- `_format_int(-1)` → `"—"` / `1280` → `"1280"`
+
+#### 模块 D — 删除占位 ResultOverlay
+
+旧的 `$HUD/ResultOverlay/VBox/{ResultText, RestartButton, BackButton}` 4 节点 + battle_scene.gd 4 个 @onready vars + 旧 `_show_result_overlay()` 函数全部 **删除**。.tscn 文件比之前少 44 行；battle_scene.gd 净减 12 行。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+**新代码（1 个 class）**：
+- `scripts/ui/battle_result_panel.gd` — 新增 ~365 行
+
+**改动现有代码**：
+- `scripts/battle/battle_scene.gd` — +5 stats 字段 / -4 @onready vars / +`_setup_battle_result_panel()` / +`_on_unit_damaged()` / 重构 `_finish_battle` / 删 `_show_result_overlay()`
+- `scenes/battle/battle_scene.tscn` — 删 4 个 ResultOverlay 节点（-44 行）
+- `tools/visual_qa/milestone_capture.gd` — VERSION_TAG v008 → v009 + battle_ended 截 3 张（fade @+4f / panel @+30f / steady @+60f）+ MAX_FRAMES wait 60 → 90
+
+**新单测（11 个 case）**：
+- `tests/unit/test_battle_result_panel.gd` — 11 case：
+  - 默认 hidden / VICTORY! 标题 / DEFEAT 标题
+  - 6 行 stats grid 完整渲染
+  - 数值格式正确（27s / 3 / 5 / 1280 / etc.）
+  - 缺字段 → `"—"` 容错
+  - 75_000ms → "1m 15s"
+  - Restart 按钮 emit signal / Back 按钮 emit signal
+  - EventBus.battle_ended 自动驱动 show
+  - hide_panel() 状态正确
+
+**测试基线**：v0.0.8 的 383 → v0.0.9 的 **394 全过、连跑 3 次稳定**（baseline 383 + 11 新单测）。
+
+**验收图**（`build/milestone_qa/v009_*.png`，gitignored）：
+- 7 张 v0.0.8 UI demo（select / slow / normal / 2× / pause / resume / 4×）保留
+- 3 张时间线 (f0030 / f0180 / f0360)
+- 3 张战斗事件（splash / impact / ranged）
+- **3 张 v0.0.9 新增结算面板**：fade (mid-fade) / panel (settled) / steady (+60f)
+- 1 张 final
+- 总 17 张
+
+**Vision QA 抽验**（`gemini-2.5-flash`）：
+- `v009_battle_end_victory_steady.png` → 模型**逐字读对**：
+  - 标题 "VICTORY!" 绿色 ✅
+  - Duration: 7s / Survivors: 4/5 / Casualties: 1/5 / Kills: 5 / Damage Dealt: 939 / Damage Taken: 567 ✅
+  - Restart + Back to Menu 两按钮 ✅
+- `v009_battle_end_victory_fade.png` → "semi-transparent (mid-fade)" ✅（验证 0.20s tween 工作）
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+打开战斗场景后（5v5 默认编队），战斗结束（约 7-15 秒后）会看到：
+
+| 看到/操作 | 结果 |
+|---|---|
+| Tween fade-in（0.20s） | 全屏 65% 黑遮罩淡入 + 中央面板淡入 |
+| 标题色 | 胜 = 绿；负 = 红 |
+| Stats 6 行 | Duration / Survivors / Casualties / Kills / Damage Dealt / Damage Taken |
+| 点 Restart | 重开战斗（reload_current_scene） |
+| 点 Back to Menu | 回主菜单 |
+| 点遮罩空白处 | 不响应（结算锁屏，避免误操作世界） |
+| 触屏 | 同点击，按钮 220×72 触屏友好 |
+
+**举例完整 stats 输出**（来自 v009 capture 实战）：
+```
+Duration:      7s
+Survivors:     4 / 5
+Casualties:    1 / 5
+Kills:         5
+Damage Dealt:  939
+Damage Taken:  567
+```
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+- **panel 视觉**：StyleBoxFlat 暗灰 + 单蓝绿红，**完全无美术**；等 v1.x UI 美术线起来换皮（背景纸卷 / 印章式标题 / 金色边框等）
+- **stats 字段集仅 6 项**：未来扩展候选（按 ROI）：
+  - **MVP 单位**（kill 最多 / dmg 最高的友军）
+  - **每单位 KDA**（单位列表 + kills/deaths/dmg）
+  - **本场掉落 / 经验**（依赖 T104 英雄系统 + 经济线）
+  - **首杀 / 连斩计时**
+- **奖励/惩罚 hook**：当前 panel 纯展示，没接经济（金币、英雄经验、战利品）—— 等 T104 / 资源线
+- **Replay / Save**：胜利后没"保存战报"按钮；远期 v0.x.x 加
+- **败北 stats 的 punch**：现在 DEFEAT 也用 6 行同样的 stats，但 RTS 大作往往会 highlight "原因"（'敌方 catapult 输出 X% 总伤害'之类）—— 等数据深加工
+- **i18n**：所有 label 仍是英文（Duration / Kills / etc.）；待 i18n 框架翻译
+- **键盘快捷键**：现在 ENTER/ESC 不绑定 Restart/Back；等 settings 框架统一
+- **音效**：结算音乐 + 按钮 click 音效都没有；等音频资源线起来
+
+---
+
+### 5. 下一个版本计划做什么？
+
+候选（按 ROI 排序，待用户决定）：
+
+1. **T130 三张测试关**（mini 3v3 / standard 5v5 / hero 8v8）—— 用 v0.0.7+v0.0.8+v0.0.9 全部成果做玩家盲测素材，~1 天
+2. **T140 选中单位轮廓发光** —— 强化选中视觉，~0.5 天，需协调骨骼线
+3. **Accessibility — reduce shake + reduce flash** —— MainMenu 加 settings 项，~2 小时
+4. **HUD 顶栏整理** —— v0.0.8/9 的 HUD 是各自挂上去的；统一一个 layout 框架，~0.5 天
+5. **粒子 vfx 集成** —— 等美术线空闲
+
+---
+
 ## v0.0.8 — 战斗 HUD 时间控制 + 单位选中信息面板
 
 **交付日期**：2026-05-07
