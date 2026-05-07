@@ -11,7 +11,168 @@
 
 ---
 
-## v0.0.5 — 五项验收 fix（横屏 + 平滑移动 + 缓动转向 + 大地块 + 镜头跟随）
+## v0.0.6 — 自研 JSON 骨骼动画 Phase 3（12 关节 + 单 atlas + atlas.json）
+
+**交付日期**：2026-05-07
+**对应里程碑**：M2 v0.0.6 Phase 3（基于 Phase 1 设计 + Phase 2/2.5 PoC 升级到生产形态）
+**Git HEAD**：（待回填）
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：把 v0.0.4 的 SpriteFrames 多帧动画路线，升级成 12 关节 JSON 驱动的 2D 骨骼动画系统，并完整集成进 BattleScene。**
+
+#### 模块 A — SkeletalUnitRig 三件套架构（rig.json + atlas.png + atlas.json）
+
+之前 Phase 2.5 的 6 关节 + 多 PNG 部件路线被废弃，原因是：
+- 6 关节缺关节（无肘膝弯曲）→ walk/attack 像"棒人在原地抖"
+- 每部件单 PNG → AI 一次只能稳定生成 6 张图，分次画风格不同（盔甲色差、笔触不一）
+- rig.json 里既写层级又写坐标 → 换素材必须重写 rig
+
+Phase 3 改成三件套：
+
+```
+data/rigs/human_v2.json                       — 逻辑（层级 + z + 4 动画关键帧 + target_size）
+art/units_skeletal/human/h1_squire/
+  atlas.png                                   — AI 生成的 1024² 单图，12 部件分离
+  atlas_rgba.png                              — keyout_white 抠白后的 RGBA 透明版
+  atlas.json                                  — 几何（每 bone 的 bbox + pivot + joint_to_parent + z）
+  atlas_overlay.png                           — 调试叠图（绿框 + 红十字 + 标签）
+```
+
+**关键设计**：rig.json **零坐标**（任何相同体型的 unit 都能共用），atlas.json **零动画**（任何同骨架的动画都能复用 atlas）。换素材跑 atlas_infer 即可，换动作改 rig.json 即可，互不污染。
+
+#### 模块 B — atlas_infer.py：CV + 空间启发式自动生成 atlas.json
+
+输入：1024² atlas.png；输出：atlas.json（12 part 的 bbox/pivot/joint_to_parent）+ atlas_rgba.png 透明版。
+
+3 阶段流水线：
+
+1. **Pillow 4-邻 floodfill**：阈值 240（白底）→ 区分 12 个 component，输出像素精确 bbox（vs LLM 报坐标 ±20px 误差）
+2. **纯空间启发分类**：依据"head 顶部 / torso 上中 / pelvis 下中 / weapon 长瘦 / 4 arms 上中两侧 / 4 legs 底排"的位置规则给每个 bbox 派标签。**比 LLM 12 路分类（70% 准确率）和 LLM 6 路分类（90%）都更稳**——只需要 atlas 遵守 spec §4 prompt 的布局约束，定位 100% 正确
+3. **几何缺省值**：每个 bone 的 pivot（关节中心）+ joint_to_parent（在父 bbox 内的接合点）按人体解剖常识算，weapon 的 pivot 设在 grip 位置（bbox 偏底中央），head 的 pivot 设在颈椎，等等
+
+**演进路径**：v1 prompt → 部件连体；v2 prompt 加"disassembly"但 Gemini 在图上画字符标签 → 69 components；v3 prompt"ABSOLUTELY NO TEXT, NO LABELS"+ 16+px 间隙 → 12/12 通过。
+
+#### 模块 C — SkeletalUnitRig.gd 重写（atlas + atlas.json + rig.json 三件套加载）
+
+之前 v2.5 版本是 6 关节 + 每部件单 PNG 加载 + auto-scale。Phase 3 重写：
+
+- **加载**：rig.json（层级/动画）+ atlas.json（几何）+ atlas_rgba.png（贴图）
+- **拓扑排序**：rig.bones 不保证有序，Kahn 算法保证 parent-before-child
+- **AtlasTexture region**：每个 bone 一个 Sprite2D + AtlasTexture 切原图 → 12 个 sprite 共享同一张贴图，VRAM 1MB
+- **Pivot offset**：sprite.position = -pivot，让 bone 的 Node2D 原点恰好落在 pivot 像素 → 旋转和子骨连接都自然
+- **Joint anchor**：子 bone Node2D.position = (joint_atlas - parent_pivot_atlas)，意思是 child 的 pivot 落在 parent sprite 的指定像素上
+- **整体缩放**：实测装配后 atlas 像素高度 ÷ rig.target_size.y → root scale，让最终 sprite 是 128px 高（和占位 ColorRect 等大）
+- **Z-index 兼容性**：Godot 4 的 z_index **不向 child 继承**，所以同一 z 同时盖在 bone Node2D 和 Sprite2D 两层
+- **API 兼容**：play / stop / is_playing / get_current_animation / animation_finished signal — 与 AnimatedSprite2D 一致
+
+#### 模块 D — UnitBase 三层渲染优先级（Skeletal > SpriteFrames > ColorRect）
+
+`UnitBase._ensure_visuals` 启动时按优先级尝试：
+
+1. **Phase 3 Skeletal**：`art/units_skeletal/{race}/{unit_id}/atlas.json` 在 + `data/rigs/{rig_id}.json` 在 → SkeletalUnitRig
+2. **T113 SpriteFrames**：UnitData.sprite_frames 配 或 art/units/{race}/{unit_id}_*.png 存在 → AnimatedSprite2D
+3. **占位**：以上都不在 → faction-tinted ColorRect
+
+**`_set_anim_state`、`_update_facing`、`_sync_anim_to_movement` 三个方法都做了双轨调度**，无论 _sprite 还是 _skeletal 在场都能 play(idle/walk/attack/death) 和 facing flip（_skeletal 的 facing 是 negate scale.x，因为 atlas region 不能 per-bone 翻转）。
+
+实测：BattleScene 启动时 3 个 H1 squire 都打 `[UnitBase] HUMAN/h1_squire rendered via SkeletalUnitRig (Phase 3)`，其余 H2/H3/H4/H5/H6/H7 因为没有 atlas 走 SpriteFrames 路径 — 一致性零回归。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+#### 工具脚本（新）
+
+- `tools/art/atlas_infer.py`（800 行）：CV floodfill + 空间分类 + 几何启发 + RGBA 抠白；CLI 支持 `--debug-overlay --rgba-out --bg-threshold --min-component-px`
+- `tools/art/keyout_white.py`（v2.5 已有，atlas_infer 复用其 keyout_white 函数）
+
+#### 美术资源（新，h1_squire 一套）
+
+- `art/units_skeletal/human/h1_squire/atlas.png`（1024² JPEG/RGB 白底，AI 生成的 12 部件 disassembly diagram）
+- `art/units_skeletal/human/h1_squire/atlas_rgba.png`（1024² RGBA 透明，atlas_infer 抠白产物）
+- `art/units_skeletal/human/h1_squire/atlas.json`（12 parts × {bbox, pivot, joint_to_parent, z}）
+- `art/units_skeletal/human/h1_squire/atlas_overlay.png`（调试叠图，绿框/红十字/标签）
+
+#### 数据资源（新）
+
+- `data/rigs/human_v2.json`（12 bones + 4 animations + target_size=[128,160]，**无坐标**）
+
+#### 数据资源（修订）
+
+- `data/rigs/human_basic_v1.json` 加 `"deprecated": true, "successor": "human_v2"` header，保留只读用作对照
+
+#### 文档（重写）
+
+- `docs/03-units-races/units-art-spec.md`：§0.1 改 12 关节 / §3 重写骨架 / §3.5 新增 atlas.json 流水线 / §4 重写 atlas v3 prompt / §5 重写验收清单 / §6 同步文件位置
+
+#### 验收图（11 张 + 5 张骨骼场景）
+
+- `build/milestone_qa/v006_*.png`：BattleScene 11 张（timeline/splash/ranged/victory），与 v005 对应位置打卡，可直接对照
+- `build/milestone_qa/v006_h1_v2_*.png`：SkeletalUnitRig 单测试场景的 4 动画 + final，比 Phase 2/2.5 同名截图细节丰富很多（看得见盔甲、剑、肘膝弯曲）
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+#### 玩家视角
+
+- 跑 BattleScene → 3 个 H1 Squire 用 12 关节 SkeletalUnitRig 渲染，看得见独立的头/躯干/腰带/双手双臂/双腿双小腿/剑
+- 战斗中 H1 走路、攻击、死亡都用骨骼动画驱动（不再是单帧静止图 / 4 帧切换）
+- 其他 H2-H7 仍用 v0.0.4 的 SpriteFrames 路径（无回归，体验和 v0.0.5 一致）
+
+#### 开发者视角
+
+- 新画一个 unit 流程：
+  1. `animal-mediakit generate image PROMPT --model gemini/gemini-3.1-flash-image-preview -o atlas.png`（按 spec §4 prompt）
+  2. `python3 tools/art/atlas_infer.py atlas.png atlas.json --rgba-out atlas_rgba.png --debug-overlay overlay.png`
+  3. 查看 overlay 确认 12 部件 + 标签都对（spec §3.5.1 验收清单）
+  4. 在 dev 场景手调 atlas.json pivot/joint_to_parent（如需）
+  5. 启动 BattleScene → 自动走 SkeletalUnitRig 路径
+- 新加一个动作流程：在 rig.json 的 animations 里加一段 `<bone>.<rotation/x_offset/y_offset/scale_x/scale_y>` 关键帧，无须改任何代码
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+#### 已知次要瑕疵（可后续抛光）
+
+- **Walk 动画幅度小**：腿摆动 ±15°、肘弯曲 25°，肉眼看走路像"原地踏步"。后续可加大到 ±25°/40° + 加 root y-bob 起伏
+- **Death 武器没飞出去**：weapon.parent=arm_r_fore 决定剑跟着手掉在地上，看着像握死。spec §3.1 提过死亡时可"detach weapon"——后续做"运行时改 parent 到根节点 + 给个 -180° spin"
+- **Faction tint 偏淡**：modulate 是 0.85/1.10 系列，骨骼渲染下不如占位 ColorRect 醒目。需要换成更激进的 (1.4, 0.8, 0.8) 红 / (0.8, 0.8, 1.4) 蓝
+- **只 H1 一个 atlas**：H2-H7 仍走 SpriteFrames（11 张 PNG/单位）。批量生成 H2-H7 需要 7 次 Gemini 调用 + 7 次 atlas_infer，约 5 分钟人工
+
+#### 占位 / 简化
+
+- atlas.json 的 pivot 和 joint_to_parent 是 atlas_infer **几何启发缺省**，目测 95% 准（H1 验收过 Vision QA），但精细抛光仍需 dev overlay 场景手调
+- 攻击动画的 `weapon.rotation` 用 ±30° 的简单挥舞，没有蓄力 → 出剑 → 收回的 anticipation/follow-through 三段式
+- 死亡尸体（T114）尚未做：units 死后直接 `queue_free`，没残留尸体 + 半透明 fade
+
+#### 暂未做（明确推迟）
+
+- T114 死亡尸体保留 ~3s 渐隐
+- T115 命中反馈（被击者闪红 + 短震动）
+- T120 / T121 英雄系统 + 技能槽 UI
+- T204 地图渲染管线（地形纹理 / 遮挡 / shader）
+
+---
+
+### 5. 下一个版本计划做什么？
+
+**v0.0.7 候选方向**（按用户优先级排序由高到低）：
+
+1. **批量补完 H2-H7 atlas**（生产侧最高 ROI）——一次跑通 atlas_infer 7 次，BattleScene 全员升级到骨骼渲染。粗略 5 分钟人工 + 30 分钟 vision QA
+2. **动画抛光 Pass**——加大 walk 幅度、加 attack anticipation 三段、做 death weapon detach、faction tint 加重
+3. **死亡尸体 + 命中反馈（T114/T115）**——尸体淡出 3s + 被击单位 0.1s 闪红+震动，让战斗动作"闭环"
+4. **英雄系统骨架（T120）**——一名 hero 类型 unit，独立 stats / 经验 / 等级（先无技能）
+
+待用户决定后续节奏。
+
+---
+
+
 
 **交付日期**：2026-05-06
 **对应里程碑**：M2 启动（v0.0.4 验收反馈修复）

@@ -74,7 +74,21 @@ signal target_changed(new_target: UnitBase)
 
 ## Real animated sprite when art is available (T113). Null on units without
 ## sprites (e.g. orc / undead races until art ships) — falls back to _visual.
+## v0.0.6 Phase 3: when atlas-driven skeletal art is present this is replaced
+## by `_skeletal` (a SkeletalUnitRig). Both expose the same play()/stop() API
+## so the rest of UnitBase doesn't care which renderer is active. We dispatch
+## via `_set_anim_state`, `_update_facing`, etc. checking which is non-null.
 var _sprite: AnimatedSprite2D = null
+
+## v0.0.6 Phase 3 — JSON-driven skeletal rig built from
+##   art/units_skeletal/{race}/{unit_id}/atlas.json + atlas_rgba.png
+##   data/rigs/{rig_id}.json (e.g. human_v2.json)
+## Preferred over `_sprite` when both exist: skeletal carries 12-bone
+## animation richness that pre-rendered SpriteFrames can't match without
+## ballooning disk + AI-generation cost. Falls back to AnimatedSprite2D for
+## units that don't yet have a Phase-3 atlas authored.
+var _skeletal: Node2D = null   # actually SkeletalUnitRig but kept Node2D-typed
+                               # to avoid forcing a class import in headless tests
 
 ## ColorRect placeholder. Used as fallback when no sprite_frames load, AND
 ## also kept around for headless smoke tests that don't load actual PNGs.
@@ -371,13 +385,21 @@ func _tick_movement(delta: float) -> void:
 ## Also updates sprite facing each tick. Takes delta so facing can ease at
 ## a controlled rate (UnitData.turn_rate).
 func _sync_anim_to_movement(delta: float) -> void:
-	if _sprite == null:
+	if _sprite == null and _skeletal == null:
 		return
 	if _anim_state == &"death":
 		return
-	# Don't yank attack anim mid-swing.
-	if _anim_state == &"attack" and _sprite.is_playing() \
-			and _sprite.animation == &"attack":
+	# Don't yank attack anim mid-swing. Both renderers expose the same
+	# is_playing()/get_current_animation() shape — use whichever is
+	# active.
+	var attack_in_flight: bool = false
+	if _anim_state == &"attack":
+		if _skeletal != null:
+			attack_in_flight = bool(_skeletal.call("is_playing")) \
+				and StringName(_skeletal.call("get_current_animation")) == &"attack"
+		elif _sprite != null:
+			attack_in_flight = _sprite.is_playing() and _sprite.animation == &"attack"
+	if attack_in_flight:
 		_update_facing(delta)
 		return
 	# Threshold of 8 px/sec avoids chattering between idle/walk on micro-jitter
@@ -604,6 +626,26 @@ func _ensure_visuals() -> void:
 	var body_diameter: float = data.collision_radius * 2.0 * VISUAL_SCALE
 	var body_radius: float = body_diameter * 0.5
 
+	# v0.0.6 Phase 3: Skeletal rig has highest priority. If atlas.json +
+	# rig file are available for this unit, build a SkeletalUnitRig.
+	# Falls back to T113 AnimatedSprite2D, then to ColorRect placeholder.
+	if _try_build_skeletal_rig(body_diameter):
+		print("[UnitBase] %s/%s rendered via SkeletalUnitRig (Phase 3)"
+			% [GameEnums.Race.keys()[data.race], String(data.unit_id)])
+		# _try_build_skeletal_rig already added _skeletal as a child and
+		# applied facing tint via modulate. We still draw a footprint
+		# shadow for gameplay readability (same as the SpriteFrames path).
+		_visual = ColorRect.new()
+		_visual.size = Vector2(body_diameter * 0.7, 6.0)
+		_visual.position = Vector2(-body_diameter * 0.35, body_radius - 3.0)
+		_visual.color = Color(0.0, 0.0, 0.0, 0.35)
+		add_child(_visual)
+		_anim_state = &"idle"
+		# Skip down to the HP bar / label section by jumping past the
+		# remaining SpriteFrames + placeholder branches.
+		_build_hp_bar_and_label(body_diameter, body_radius)
+		return
+
 	# T113: Try to load real sprite frames first. If the unit has art shipped
 	# (all 8 v0.0.4 Iron Pact humans), we use AnimatedSprite2D. Otherwise we
 	# fall back to the ColorRect placeholder so headless tests + un-arted
@@ -643,6 +685,14 @@ func _ensure_visuals() -> void:
 		_visual.color = _faction_color()
 		add_child(_visual)
 
+	_build_hp_bar_and_label(body_diameter, body_radius)
+
+
+## Common HP bar + Label setup. Extracted so the v0.0.6 skeletal-rig branch
+## (early-return) and the legacy SpriteFrames + ColorRect branches all share
+## the same overlay layout — keeps gameplay UX identical regardless of how
+## the unit body itself is rendered.
+func _build_hp_bar_and_label(body_diameter: float, body_radius: float) -> void:
 	# HP bar position: above the body.
 	var hp_bar_y: float = -body_radius - HP_BAR_HEIGHT - HP_BAR_GAP
 
@@ -698,6 +748,82 @@ func _play_death_visual() -> void:
 
 # ─── Sprite / Animation (T113) ──────────────────────────────────────────────
 
+## v0.0.6 Phase 3 — Try to construct a SkeletalUnitRig for this unit.
+## Returns true on success (rig built + added as child), false otherwise
+## (caller should fall through to SpriteFrames / ColorRect path).
+##
+## Required files for a unit `unit_id` of race `race`:
+##   res://art/units_skeletal/{race}/{unit_id}/atlas.json
+##   res://art/units_skeletal/{race}/{unit_id}/atlas_rgba.png
+##   res://data/rigs/{rig_id}.json    (rig_id is hard-coded per race below)
+##
+## Race → rig mapping is intentional and small for now; once non-human races
+## get atlases this becomes a UnitData field.
+##
+## Scaling: SkeletalUnitRig already applies its own target_size scale (e.g.
+## 128 px tall for standard infantry). UnitBase further scales it so the
+## rendered figure's height matches body_diameter — keeps physics radius
+## and HP bar offsets identical to the SpriteFrames path.
+func _try_build_skeletal_rig(body_diameter: float) -> bool:
+	if data == null or data.unit_id == &"":
+		return false
+	# UnitData.race is a GameEnums.Race enum (int). Convert to the
+	# directory-name string ("human", "orc", "undead", "neutral").
+	if data.race < 0 or data.race >= GameEnums.Race.size():
+		return false
+	var race_str := String(GameEnums.Race.keys()[data.race]).to_lower()
+	if race_str == "" or race_str == "neutral":
+		return false
+	var atlas_dir := "res://art/units_skeletal/%s/%s" % [race_str, data.unit_id]
+	var atlas_json := atlas_dir + "/atlas.json"
+	var atlas_img := atlas_dir + "/atlas_rgba.png"
+	if not FileAccess.file_exists(atlas_json):
+		# Expected case for any unit not yet authored as a Phase-3 atlas;
+		# silently fall back to SpriteFrames / ColorRect.
+		return false
+	if not ResourceLoader.exists(atlas_img):
+		return false
+	# Race → rig.json. Only humans have a v2 rig today; once orcs ship
+	# their own atlases we'll add an orc_v1 entry. Hero races may share
+	# human_v2 (same body plan, scaled larger via UnitData/rig target_size).
+	var rig_id := ""
+	match race_str:
+		"human": rig_id = "human_v2"
+		_: rig_id = ""
+	if rig_id == "":
+		return false
+	var rig_path := "res://data/rigs/%s.json" % rig_id
+	if not FileAccess.file_exists(rig_path):
+		return false
+
+	var rig_script: GDScript = load("res://scripts/units/skeletal_unit_rig.gd")
+	if rig_script == null:
+		return false
+	_skeletal = rig_script.new()
+	_skeletal.set("race", race_str)
+	_skeletal.set("unit_id", data.unit_id)
+	_skeletal.set("rig_path", rig_path)
+	_skeletal.set("auto_play_idle", true)
+	_skeletal.modulate = _faction_tint()
+	add_child(_skeletal)
+
+	# Match the SpriteFrames height-fit convention: rig's authored target
+	# height is read from rig.json.target_size[1] but already applied as
+	# the rig's own root scale. We then apply an outer Node scale so the
+	# final figure is body_diameter pixels tall on screen.
+	# Read rig target height directly from the loaded data (the rig.json
+	# was just parsed inside SkeletalUnitRig.load_rig).
+	var rig_data: Variant = _skeletal.get("_rig_data")
+	if typeof(rig_data) == TYPE_DICTIONARY:
+		var ts: Variant = rig_data.get("target_size", null)
+		if ts is Array and ts.size() >= 2:
+			var rig_h: float = float(ts[1])
+			if rig_h > 0:
+				var k: float = body_diameter / rig_h
+				_skeletal.scale *= k
+	return true
+
+
 ## Look up the SpriteFrames for this unit. Returns null when art is missing
 ## or unit_id is unset (e.g. headless FakeUnit fixtures).
 func _try_load_sprite_frames() -> SpriteFrames:
@@ -730,7 +856,8 @@ func _faction_tint() -> Color:
 ##   &"attack" — one-shot per swing, triggered from _perform_attack()
 ##   &"death"  — one-shot, sticky (never transitions out)
 func _set_anim_state(state: StringName) -> void:
-	if _sprite == null:
+	# Both renderers share the early-return guards.
+	if _sprite == null and _skeletal == null:
 		return
 	if _anim_state == &"death":
 		# Death is terminal; ignore any further transitions.
@@ -739,6 +866,13 @@ func _set_anim_state(state: StringName) -> void:
 		# Already in this state, and it's not the re-triggerable attack.
 		return
 	_anim_state = state
+	# Skeletal path takes priority when present.
+	if _skeletal != null:
+		# SkeletalUnitRig.play() already restarts time to 0 internally, so
+		# the attack-from-frame-0 special case is automatic. Mirrors the
+		# AnimatedSprite2D.play() default behaviour we relied on before.
+		_skeletal.call("play", state)
+		return
 	# For attack we always restart the anim from frame 0 so each swing plays
 	# in full even if we re-attack mid-frame (e.g. fast units with short
 	# attack_interval like Squire 1.5s).
@@ -757,7 +891,7 @@ func _set_anim_state(state: StringName) -> void:
 ## instead of looking like teleport-flicker. Also added a velocity deadzone
 ## so sub-pixel horizontal jitter no longer flips facing.
 func _update_facing(delta: float) -> void:
-	if _sprite == null:
+	if _sprite == null and _skeletal == null:
 		return
 	# Decide intended facing only when there's clear horizontal intent.
 	var dx: float = 0.0
@@ -782,7 +916,19 @@ func _update_facing(delta: float) -> void:
 
 	# Apply discretized flip — only flip after we cross 0 so the sprite
 	# isn't mid-stretch during the ease.
-	_sprite.flip_h = _facing_visual < 0.0
+	# AnimatedSprite2D has flip_h; SkeletalUnitRig flips by negating the
+	# whole rig's scale.x (atlas regions can't be flipped per-bone, and
+	# negating scale on the parent Node2D mirrors all child sprites in
+	# place — including the held weapon — which is the intended look).
+	var face_left: bool = _facing_visual < 0.0
+	if _skeletal != null:
+		var s := _skeletal.scale
+		var want_x: float = -absf(s.x) if face_left else absf(s.x)
+		if s.x != want_x:
+			s.x = want_x
+			_skeletal.scale = s
+	if _sprite != null:
+		_sprite.flip_h = face_left
 
 
 func _faction_color() -> Color:

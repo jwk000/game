@@ -8,9 +8,11 @@ extends SceneTree
 ##   godot --path . --script tools/visual_qa/skeletal_rig_capture.gd
 
 const OUT_DIR := "user://milestone_qa"
-## When the rig has real PNG parts to load, switch tag so we don't trample
-## the ColorRect-placeholder PoC screenshots from the previous milestone.
-const VERSION_TAG := "v006_h1"
+## Tag distinguishes the Phase 3 atlas-driven render from earlier outputs:
+##   v006_poc — Phase 2 ColorRect placeholders
+##   v006_h1  — Phase 2.5 6-bone real PNG parts
+##   v006_h1_v2 — Phase 3 12-bone single-atlas render (this milestone)
+const VERSION_TAG := "v006_h1_v2"
 ## Race + unit_id passed to SkeletalUnitRig. Set to "" to fall back to
 ## ColorRect placeholders (the original PoC behaviour).
 const RACE := "human"
@@ -21,14 +23,23 @@ const UNIT_ID := "h1_squire"
 #   walk  @ 0.125 (legs at peak swing, in the 0.5s loop)
 #   attack @ 0.25 (between windup -100° and recovery +30°)
 #   death @ 0.7  (body has fallen ~50°, weapon mid-spin)
+## Capture times chosen to land on the most informative frame:
+##   idle    @ 0.5  — mid-bob (head/torso peak displacement)
+##   walk    @ 0.0625 — quarter through the 0.5s loop, peak leg swing
+##                     (0.125 lands on the cross-over frame which looks
+##                      static; 0.0625 is between 0 and 0.25 keyframes)
+##   attack  @ 0.30 — between windup peak (0.2) and follow-through (0.35)
+##   death   @ 0.95 — near end of 1.0s anim, max body tilt + sword spin
 const ANIM_PLAN := [
 	["idle",   0.5],
-	["walk",   0.125],
-	["attack", 0.25],
-	["death",  0.7],
+	["walk",   0.0625],
+	["attack", 0.30],
+	["death",  0.95],
 ]
 
-const RIG_PATH := "res://data/rigs/human_basic_v1.json"
+## Phase 3 uses human_v2.json (12 bones, no coords — geometry comes from
+## art/units_skeletal/{race}/{unit_id}/atlas.json).
+const RIG_PATH := "res://data/rigs/human_v2.json"
 
 var rig: Node2D = null
 var captured: int = 0
@@ -84,6 +95,10 @@ func _build_minimal_scene() -> void:
 	bg.color = Color(0.13, 0.15, 0.18, 1)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.size = Vector2(1920, 1080)
+	# Push background WAY behind the rig — atlas.json bone z values can
+	# be negative (e.g. weapon z=-2, near-side limbs z=-1) and would
+	# disappear behind a z=0 background otherwise.
+	bg.z_index = -100
 	root.add_child(bg)
 
 	# Ground line for visual reference (where unit's feet should land).
@@ -93,9 +108,10 @@ func _build_minimal_scene() -> void:
 	line.default_color = Color(0.45, 0.45, 0.5, 1)
 	root.add_child(line)
 
-	# Holder positioned at the foot anchor on the ground line, scaled up
-	# 3x so the placeholder rectangles read at a comfortable size on a
-	# 1080p viewport.
+	# Holder positioned at the foot anchor on the ground line.
+	# Phase 3: SkeletalUnitRig now applies its own target_size scale (rig
+	# is rendered at 128x160 by default), so we scale the holder ~3x to
+	# fill the viewport comfortably for QA review (final on-screen ~480px tall).
 	var holder: Node2D = Node2D.new()
 	holder.position = Vector2(960, 700)
 	holder.scale = Vector2(3, 3)
@@ -112,8 +128,31 @@ func _build_minimal_scene() -> void:
 	rig.set("debug_draw", true)
 	holder.add_child(rig)
 	rig.queue_redraw()
-	print("[%s] rig built with %d bones (race=%s unit_id=%s)" %
+	print("[%s] rig built with %d direct-child bones (race=%s unit_id=%s)" %
 		[VERSION_TAG, rig.get_child_count(), RACE, UNIT_ID])
+	# Recurse to print every Node2D in the rig + global position so we can
+	# spot bones that are off-screen or stacked at the origin.
+	_dump_rig_tree(rig, 0)
+
+
+func _dump_rig_tree(node: Node, depth: int) -> void:
+	var indent := "  ".repeat(depth)
+	if node is Node2D:
+		var n := node as Node2D
+		var extra := ""
+		if n is Sprite2D:
+			var sp := n as Sprite2D
+			var tex := sp.texture
+			extra = " visible=%s modulate=%s tex=%s" % [
+				sp.visible, sp.modulate, tex,
+			]
+			if tex is AtlasTexture:
+				var at := tex as AtlasTexture
+				extra += " region=%s" % at.region
+		print("%s- %s @local=%s @global=%s scale=%s z=%d%s" %
+			[indent, n.name, n.position, n.global_position, n.scale, n.z_index, extra])
+	for c in node.get_children():
+		_dump_rig_tree(c, depth + 1)
 
 
 func _start_step() -> void:

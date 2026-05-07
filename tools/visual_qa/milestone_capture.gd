@@ -28,7 +28,7 @@ var battle_finished := false
 const TIMELINE_FRAMES := [30, 180, 360, 720, 1200, 1800, 2400]
 const OUT_DIR := "user://milestone_qa"
 const MAX_FRAMES := 3600  # 60s safety cap
-const VERSION_TAG := "v005"
+const VERSION_TAG := "v006"
 
 var _pending: Array = []   # [[label, fire_at_frame], ...]
 var _finish_at_frame: int = -1
