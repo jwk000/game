@@ -245,6 +245,11 @@ func get_all_live_units() -> Array:
 # via Godot's .tscn diff rules, so this is belt-and-braces only.
 @onready var _kills_label: Label = get_node_or_null("HUD/TopBar/HBox/KillsLabel") as Label
 @onready var _duration_label: Label = get_node_or_null("HUD/TopBar/HBox/DurationLabel") as Label
+# v0.0.13 T120-D — speed indicator label. Same get_node_or_null forward-
+# compat trick as kills/duration: inherited test_battles/*.tscn picked up
+# the new child automatically but defensive null-check keeps single-test
+# instantiation paths (and hand-built fixtures) from crashing.
+@onready var _speed_label: Label = get_node_or_null("HUD/TopBar/HBox/SpeedLabel") as Label
 @onready var _hint_label: Label = $HUD/HintLabel
 # v0.0.9 T122 — battle result panel (replaces the old ResultOverlay
 # label-only placeholder). Built at runtime so the .tscn stays small
@@ -306,6 +311,22 @@ func _ready() -> void:
 	# on first physics tick. Default 30×30 grass map (no terrain features yet).
 	# T100.7 will load scenario-specific terrain.
 	_init_pathfinding_context()
+
+	# v0.0.13 T120-D — wire the SpeedLabel to TimeManager state. Three
+	# EventBus signals trigger the same refresh callback because all
+	# three feed into one display string + color computed at refresh
+	# time from TimeManager.get_speed() / is_paused(). Doing the read
+	# inside the callback (instead of trusting signal payloads) means
+	# the label is always consistent with whatever TimeManager.reset()
+	# / set_speed_index / set_paused did most recently, even if the
+	# signals fire out of order during teardown.
+	EventBus.battle_speed_changed.connect(_on_speed_changed)
+	EventBus.battle_paused.connect(_on_speed_or_pause_changed)
+	EventBus.battle_resumed.connect(_on_speed_or_pause_changed)
+	# Initial paint so the label starts at the right tier even before
+	# the first signal fires (TimeManager is at default 1× by the time
+	# we get here, so this is just rendering "⏱ 1×" in purple).
+	_refresh_speed_label()
 
 	# Kick off the fight.
 	_start_battle()
@@ -424,6 +445,13 @@ func _exit_tree() -> void:
 	# v0.0.7 T113-A — drop screen-shake hook too.
 	if EventBus.unit_damaged.is_connected(_on_any_unit_damaged):
 		EventBus.unit_damaged.disconnect(_on_any_unit_damaged)
+	# v0.0.13 T120-D — drop SpeedLabel hooks. Three signals to release.
+	if EventBus.battle_speed_changed.is_connected(_on_speed_changed):
+		EventBus.battle_speed_changed.disconnect(_on_speed_changed)
+	if EventBus.battle_paused.is_connected(_on_speed_or_pause_changed):
+		EventBus.battle_paused.disconnect(_on_speed_or_pause_changed)
+	if EventBus.battle_resumed.is_connected(_on_speed_or_pause_changed):
+		EventBus.battle_resumed.disconnect(_on_speed_or_pause_changed)
 	# v0.0.8 T120 — reset TimeManager so a paused or 4× battle doesn't
 	# leak into the menu / next scene. Engine.time_scale is process-wide.
 	if Engine.has_singleton("TimeManager") or get_node_or_null("/root/TimeManager") != null:
@@ -870,6 +898,53 @@ func _update_hud() -> void:
 	else:
 		_status_label.text = _result.to_upper()
 		_status_label.modulate = Color(0.20, 0.85, 0.30) if _result == "victory" else Color(0.95, 0.30, 0.30)
+	# v0.0.13 T120-D — also nudge the speed label so it stays consistent
+	# with HUD-wide refreshes (e.g. on battle end). The signal-driven
+	# path already covers live changes from TimeManager; this catches the
+	# corner case where the panel rebuilds without TimeManager state
+	# changing (Restart pressed → scene reloads → fresh BattleScene
+	# starts at 1× because TimeManager.reset() ran in _exit_tree).
+	_refresh_speed_label()
+
+
+## v0.0.13 T120-D — repaint the SpeedLabel from current TimeManager state.
+##
+## Reads TimeManager.get_speed() + is_paused() (autoload) and pushes the
+## resulting display string + color into _speed_label. Centralised here
+## so signal callbacks, _update_hud, and the initial paint in _ready all
+## share one code path.
+##
+## The TimeManager autoload is technically optional in unit-test fixtures
+## (a bare BattleScene instance won't have a /root/TimeManager unless the
+## autoload is wired). Guard with get_node_or_null + has_method so the
+## label gracefully no-ops in that case rather than crashing.
+func _refresh_speed_label() -> void:
+	if _speed_label == null:
+		return
+	var speed: float = 1.0
+	var paused: bool = false
+	var tm: Node = get_node_or_null("/root/TimeManager")
+	if tm != null:
+		if tm.has_method("get_speed"):
+			speed = tm.get_speed()
+		if tm.has_method("is_paused"):
+			paused = tm.is_paused()
+	_speed_label.text = BattleHudTopBar.build_speed_text(speed, paused)
+	_speed_label.add_theme_color_override(
+		"font_color", BattleHudTopBar.classify_speed_color(speed, paused)
+	)
+
+
+## EventBus.battle_speed_changed callback (signal carries the new speed
+## as a float). We ignore the payload and re-read TimeManager — see
+## _refresh_speed_label rationale.
+func _on_speed_changed(_new_speed: float) -> void:
+	_refresh_speed_label()
+
+
+## EventBus.battle_paused / battle_resumed callback (no signal payload).
+func _on_speed_or_pause_changed() -> void:
+	_refresh_speed_label()
 
 
 # ─── UI Callbacks ────────────────────────────────────────────────────────────
