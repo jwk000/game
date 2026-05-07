@@ -340,3 +340,163 @@ func test_mvp_row_repopulate_replaces_prior_content():
 		"second call without mvp must hide the row again")
 	assert_eq(String(disp["name"]), "",
 		"name must be cleared on hide")
+
+
+# ─── MVP Entrance Animation (v0.0.15 T122-D) ─────────────────────────
+
+const PanelScriptForConsts: GDScript = preload(
+	"res://scripts/ui/battle_result_panel.gd"
+)
+
+
+func test_mvp_anim_starts_at_invisible_collapsed_state():
+	# Right after show_result, the entrance animation has been kicked
+	# off but no frames have advanced. The row should be in the
+	# pre-pop-in state: alpha=0, scale=(0.6,0.6), is_animating=true.
+	# This locks the "row is hidden during the panel-fade window"
+	# behavior so a future regression that forgets to seed the
+	# pre-state would surface immediately.
+	var p := _make_panel()
+	var stats: Dictionary = _sample_stats()
+	stats["mvp"] = _sample_mvp()
+	p.show_result("victory", stats)
+	var disp: Dictionary = p.get_mvp_display()
+	assert_true(bool(disp["visible"]),
+		"row visibility flag flips before the tween starts")
+	assert_true(bool(disp["is_animating"]),
+		"entrance tween must be running right after show_result")
+	assert_almost_eq(float(disp["row_alpha"]), 0.0, 0.001,
+		"row modulate.a must start at 0 so the panel fade-in can run "
+		+ "uncontested")
+	var sc: Vector2 = disp["row_scale"]
+	assert_almost_eq(sc.x, 0.6, 0.001,
+		"row scale.x must start at the pop-in start scale (0.6)")
+	assert_almost_eq(sc.y, 0.6, 0.001,
+		"row scale.y must start at the pop-in start scale (0.6)")
+
+
+func test_mvp_anim_skip_jumps_to_resting_state():
+	# skip_mvp_animation_to_end is the deterministic path tests use
+	# to reach end-of-animation state without advancing simulated
+	# time. After skip: alpha=1, scale=(1,1), tag back to its rest
+	# modulate (white .85 alpha), is_animating=false.
+	var p := _make_panel()
+	var stats: Dictionary = _sample_stats()
+	stats["mvp"] = _sample_mvp()
+	p.show_result("victory", stats)
+	assert_true(bool(p.get_mvp_display()["is_animating"]),
+		"precondition: animation in flight before skip")
+	p.skip_mvp_animation_to_end()
+	var disp: Dictionary = p.get_mvp_display()
+	assert_false(bool(disp["is_animating"]),
+		"is_animating must be false after skip")
+	assert_almost_eq(float(disp["row_alpha"]), 1.0, 0.001,
+		"row alpha must settle at 1.0 (fully visible)")
+	var sc: Vector2 = disp["row_scale"]
+	assert_almost_eq(sc.x, 1.0, 0.001, "row scale.x must settle at 1.0")
+	assert_almost_eq(sc.y, 1.0, 0.001, "row scale.y must settle at 1.0")
+	var tag_mod: Color = disp["tag_modulate"]
+	assert_almost_eq(tag_mod.r, 1.0, 0.001,
+		"tag modulate must be white at rest")
+	assert_almost_eq(tag_mod.a, 0.85, 0.01,
+		"tag modulate alpha must return to rest value 0.85")
+
+
+func test_mvp_anim_skip_idempotent_with_no_running_tween():
+	# Calling skip_mvp_animation_to_end when no animation is in flight
+	# (e.g. from a test that never showed a populated MVP) must be a
+	# safe no-op. Without this the helper is a footgun in test
+	# fixtures that share state across cases.
+	var p := _make_panel()
+	# Don't call show_result with mvp — nothing to animate.
+	p.skip_mvp_animation_to_end()
+	var disp: Dictionary = p.get_mvp_display()
+	assert_false(bool(disp["is_animating"]),
+		"is_animating remains false after no-op skip")
+
+
+func test_mvp_anim_does_not_start_when_mvp_empty():
+	# Empty MVP path must not kick off the animation — there's no
+	# row content to animate, and starting a tween on an invisible
+	# node would cost frame time for nothing.
+	var p := _make_panel()
+	p.show_result("victory", _sample_stats())  # no "mvp" key
+	var disp: Dictionary = p.get_mvp_display()
+	assert_false(bool(disp["visible"]),
+		"precondition: row hidden")
+	assert_false(bool(disp["is_animating"]),
+		"animation must not start when there's no MVP to celebrate")
+
+
+func test_mvp_anim_repopulate_does_not_leak_old_tween():
+	# The first show_result starts an entrance tween. The second,
+	# without a MVP, must kill it cleanly so the row settles at its
+	# resting (hidden) state with no orphan tween mutating modulate.
+	var p := _make_panel()
+	var stats_with_mvp: Dictionary = _sample_stats()
+	stats_with_mvp["mvp"] = _sample_mvp()
+	p.show_result("victory", stats_with_mvp)
+	assert_true(bool(p.get_mvp_display()["is_animating"]),
+		"precondition: first show kicks off animation")
+	# Second show without mvp — animation should be dead, row hidden.
+	p.show_result("defeat", _sample_stats())
+	var disp: Dictionary = p.get_mvp_display()
+	assert_false(bool(disp["is_animating"]),
+		"old tween must be killed when row is re-hidden")
+	assert_false(bool(disp["visible"]),
+		"row must be hidden again after second show_result")
+
+
+func test_mvp_anim_repopulate_with_mvp_restarts_animation_cleanly():
+	# Edge case: two consecutive show_result calls both with valid
+	# MVPs (e.g. player loses, restarts, wins, restart triggers a
+	# new battle_ended). Second call must kill old tween and start
+	# a fresh one — not stack two tweens fighting for modulate.
+	var p := _make_panel()
+	var stats_a: Dictionary = _sample_stats()
+	stats_a["mvp"] = _sample_mvp()
+	p.show_result("victory", stats_a)
+	# Second show, slightly different MVP (different unit_id).
+	var stats_b: Dictionary = _sample_stats()
+	var mvp_b := _sample_mvp()
+	mvp_b["display_name"] = "Sorceress"
+	mvp_b["unit_id"] = "h4_sorceress"
+	stats_b["mvp"] = mvp_b
+	p.show_result("victory", stats_b)
+	var disp: Dictionary = p.get_mvp_display()
+	assert_true(bool(disp["is_animating"]),
+		"second populated show must restart the animation")
+	assert_eq(String(disp["name"]), "Sorceress",
+		"second show's name must take effect")
+	# Snap to end and verify the second show's settle is clean.
+	p.skip_mvp_animation_to_end()
+	var settled: Dictionary = p.get_mvp_display()
+	assert_almost_eq(float(settled["row_alpha"]), 1.0, 0.001,
+		"row alpha settles at 1.0 even after consecutive shows")
+	assert_almost_eq(Vector2(settled["row_scale"]).x, 1.0, 0.001,
+		"row scale settles at 1.0 even after consecutive shows")
+
+
+func test_mvp_anim_constants_locked():
+	# Lock the animation timing constants so a future change is a
+	# deliberate decision, not a typo. If we DO want to retune, the
+	# release notes must document the new feel.
+	assert_almost_eq(
+		float(PanelScriptForConsts.MVP_ANIM_DELAY_S), 0.30, 0.001,
+		"delay must match the panel fade-in window"
+	)
+	assert_almost_eq(
+		float(PanelScriptForConsts.MVP_ANIM_POPIN_DURATION_S), 0.25, 0.001,
+		"pop-in duration drives the perceived 'snap'"
+	)
+	assert_almost_eq(
+		float(PanelScriptForConsts.MVP_ANIM_FLASH_DURATION_S), 0.30, 0.001,
+		"flash duration controls the gold→white→gold cadence"
+	)
+	assert_almost_eq(
+		float(PanelScriptForConsts.MVP_ANIM_TOTAL_S), 0.85, 0.001,
+		"total animation length (delay + pop-in + flash)"
+	)
+	var start_scale: Vector2 = PanelScriptForConsts.MVP_ANIM_POPIN_START_SCALE
+	assert_almost_eq(start_scale.x, 0.6, 0.001,
+		"pop-in start scale.x feeds the 'punching out' impression")
