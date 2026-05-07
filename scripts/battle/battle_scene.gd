@@ -193,6 +193,9 @@ func _exit_tree() -> void:
 	# Defensive disconnect (in case ResetScene didn't run cleanly).
 	if EventBus.unit_died.is_connected(_on_unit_died):
 		EventBus.unit_died.disconnect(_on_unit_died)
+	# v0.0.7 T113-A — drop screen-shake hook too.
+	if EventBus.unit_damaged.is_connected(_on_any_unit_damaged):
+		EventBus.unit_damaged.disconnect(_on_any_unit_damaged)
 
 
 func _input(event: InputEvent) -> void:
@@ -261,6 +264,11 @@ func _start_battle() -> void:
 ## (Silver Knight) on battle start; re-elected when the hero dies.
 var _camera_target: UnitBase = null
 
+## v0.0.7 T113-A — runtime screen-shake driver, attached to _camera as a
+## child so it dies with the scene. Drives Camera2D.offset; composes
+## additively with the per-frame _camera.global_position write in _process.
+var _camera_shake: CameraShake = null
+
 ## Configure Godot's built-in Camera2D smoothing + drag margins, then bind
 ## the camera to the first live friendly unit.
 func _setup_camera_follow() -> void:
@@ -295,6 +303,63 @@ func _setup_camera_follow() -> void:
 	_camera.limit_bottom = int(world_origin.y + ts * 1.5 * 29.0 + ts)
 	# Pick initial hero.
 	_pick_camera_target()
+	# v0.0.7 T113-A — install screen-shake driver on the same camera.
+	_setup_screen_shake()
+
+
+## v0.0.7 T113-A — set up the CameraShake child and wire it to
+## EventBus.unit_damaged. Tuned so basic ranged hits give a faint pulse
+## and big splash hits give a noticeable thump (see _on_any_unit_damaged
+## for the per-event intensity mapping).
+func _setup_screen_shake() -> void:
+	if _camera == null:
+		return
+	_camera_shake = CameraShake.new()
+	_camera_shake.camera = _camera
+	# Tighter than the default — battlefield is dense, lots of small hits;
+	# we want texture not earthquakes.
+	_camera_shake.max_amplitude_px = 8.0
+	_camera_shake.decay_per_sec = 2.5
+	_camera.add_child(_camera_shake)
+	# Connect the global hit signal. Disconnected in _exit_tree alongside
+	# the unit_died handler.
+	if not EventBus.unit_damaged.is_connected(_on_any_unit_damaged):
+		EventBus.unit_damaged.connect(_on_any_unit_damaged)
+
+
+## EventBus.unit_damaged callback — kicks the camera shake by an amount
+## proportional to the size of the hit relative to the victim's max HP.
+##
+## Mapping (intentionally ramped, not linear):
+##   damage_pct < 5%   → 0.10 trauma   (soft tap, e.g. arrow vs Knight)
+##   damage_pct < 15%  → 0.25 trauma   (typical melee thump)
+##   damage_pct < 35%  → 0.45 trauma   (heavy hit, e.g. mage burst)
+##   damage_pct ≥ 35%  → 0.70 trauma   (catapult / hero ult on a tank)
+##
+## Splash impacts emit one unit_damaged per affected unit, so a catapult
+## hit on 4 squires fires 4 callbacks — but `kick()` uses max-of-trauma
+## semantics, so they merge into one big shake instead of stacking 4×.
+func _on_any_unit_damaged(unit: Node, amount: int, _source: Node) -> void:
+	if _camera_shake == null or unit == null or not is_instance_valid(unit):
+		return
+	# Defensive: not all unit-like nodes carry a `data` field with max_hp.
+	# Skip cleanly if so (probably a fake test fixture firing the bus).
+	if not (unit is UnitBase):
+		return
+	var ub: UnitBase = unit as UnitBase
+	if ub.data == null or ub.data.max_hp <= 0:
+		return
+	var pct: float = float(amount) / float(ub.data.max_hp)
+	var intensity: float
+	if pct < 0.05:
+		intensity = 0.10
+	elif pct < 0.15:
+		intensity = 0.25
+	elif pct < 0.35:
+		intensity = 0.45
+	else:
+		intensity = 0.70
+	_camera_shake.kick(intensity)
 
 
 ## Snap camera onto the highest-priority live friendly. Called from

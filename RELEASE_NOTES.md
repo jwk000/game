@@ -11,7 +11,167 @@
 
 ---
 
-## v0.0.6 — 自研 JSON 骨骼动画 Phase 3（12 关节 + 单 atlas + atlas.json）
+## v0.0.7 — 战斗手感三件套（震屏 + 击中闪红 + 死亡尸体停留）
+
+**交付日期**：2026-05-07
+**对应里程碑**：M1 收尾任务 T113-A（与 M2 v0.0.6 骨骼动画并行；本版本完全不动美术资源，纯运行时反馈）
+**Git HEAD**：（待回填）
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：每次伤害落地，玩家眼睛和"屏幕"都会回应。** v0.0.6 之前战斗虽然能跑、能播 attack 动画，但 hit 落点静悄悄、被打的人不眨眼、死了立刻消失 —— 像在看一场没有冲击力的对线。本版本把"反馈三件套"补齐。
+
+#### 模块 A — 镜头震屏（CameraShake）
+
+新增 `scripts/battle/camera_shake.gd`（class_name `CameraShake`），挂在 `BattleScene/Camera2D` 下作为 child。
+
+**Trauma 模型（Jonathan Cooper / GDC 2014）**：
+- 内部状态 `_trauma ∈ [0, 1]`，每次 `kick(intensity)` 调用 **取 max** 而非累加 —— 一次大冲击 + 一连串小冲击 ≈ 一次大冲击，避免 spam-attack 引发"米高梅地震"
+- 每帧 `offset = max_amplitude_px × trauma² × noise(t)` —— **平方让低 trauma 几乎看不见**，高 trauma 才有重量
+- `_trauma` 按 `decay_per_sec=2.5` 线性衰减归零；trauma 归零后 `offset` 自动 park 回 (0,0) 不再写
+
+**和 hero 跟随的合作**：BattleScene `_process` 每帧写 `_camera.global_position`，所以震屏走 `Camera2D.offset`（之前完全没人用）—— 两条线**叠加但不冲突**，shake 不会被 hero-follow 抹掉。
+
+**Intensity 映射（BattleScene `_on_any_unit_damaged`）**：按伤害占被击者 max_hp 的百分比分 4 档：
+| dmg/max_hp | trauma | 场景例子 |
+|---|---|---|
+| <5% | 0.10 | 弓箭擦到银甲骑士 |
+| 5%-15% | 0.25 | 普通 melee thump |
+| 15%-35% | 0.45 | 法师爆发 |
+| ≥35% | 0.70 | 投石机/英雄大招 |
+
+splash 一次伤 N 个，emit N 次 unit_damaged → kick N 次，但 max-of-trauma 语义保证它**合并成一次大震屏**而非 N 次小震屏。
+
+#### 模块 B — 击中闪红（hit-flash）
+
+`UnitBase.take_damage()` 末尾加 `_play_hit_flash()` 调用：
+- **作用域**：`_body_node()`（`_skeletal if _skeletal else _sprite if _sprite else _visual`）—— **不动 self.modulate**，否则 HP 条 / Label / 脚下阴影都会一起闪
+- **节奏**：30 ms snap 到 flash 色 → 50 ms ease 回 faction tint，总 ~80 ms（很短，但比 1 帧明显，眼睛 catch 得到）
+- **flash 色**：`Color(2.0, 1.6, 1.6, 1.0)` 乘性叠加 —— 友军（baseline 偏蓝 0.85, 0.95, 1.10）×flash → 偏粉色一闪；敌方（baseline 偏红 1.10, 0.85, 0.85）×flash → 接近纯白一闪。**两边都读作"被打了"，但都不丢失原本的阵营色识别**
+- **抢占**：两次 hit 间隔 < 80 ms 会 kill 上一次未完成的 tween 重新闪，spam-attack 不会卡死在 flash 色上
+- **致命一击不闪**：lethal hit 直接走 `_play_death_visual` 的 modulate channel，避免两个 tween 抢同一个属性产生 jitter
+
+#### 模块 C — 死亡尸体停留 + 淡出（旧 T114）
+
+`UnitBase._play_death_visual()` 完全重写：
+
+**旧 (v0.0.3-v0.0.6)**：`tween_property(self, "modulate:a", 0, 0.6) → queue_free`，0.6 秒整体淡出，HP 条 + Label 跟着 body 一起淡，看起来像"突然蒸发"
+
+**新 (v0.0.7) 4 阶段**：
+1. `_set_anim_state(&"death")` 切死亡动画（sticky，无再转入）
+2. **立刻** 隐藏 `_hp_bar` / `_hp_bar_bg` / `_label`（visible=false，不 free，给可能存在的测试 / debug overlay 留个 reference）
+3. **CORPSE_HOLD_S=1.5s** 全不透明保持 —— 这一段就是 "kill registers" 的视觉锚点
+4. **CORPSE_FADE_S=1.5s** body + 脚下阴影一起 modulate.a→0
+5. `queue_free`
+
+总停留 3.0 秒，比旧版 0.6 秒长 5 倍 —— **战斗看起来真的有人在死**，而不是单位突然 vanish。
+
+#### 模块 D — CameraShake 单测（12 个）
+
+新增 `tests/unit/test_camera_shake.gd`（160 行）：
+- `kick()` 语义：max-of-trauma / 不被小 kick 拉低 / clamp [0,1] / `clear()` 立即归零
+- `_process()` 行为：trauma 按 dt 衰减、归零后 park offset、camera 为 null 时不崩
+- 物理性：offset 永远在 `[-amplitude, +amplitude]` 内、trauma=1.0 的 offset 长度 > trauma=0.2 的 5 倍（验证平方曲线）
+
+测试不依赖具体 noise seed，验证的是**不变量**而非具体数值，给后续调参留余地。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+#### 代码（新）
+
+- `scripts/battle/camera_shake.gd`（115 行）—— 通用 trauma-decay 震屏 driver
+- `tests/unit/test_camera_shake.gd`（160 行）—— 12 个单测
+
+#### 代码（修订）
+
+- `scripts/units/unit_base.gd`：
+  - 顶部加 `_hit_flash_tween: Tween` 字段
+  - `take_damage()` 末尾加 hit-flash 触发
+  - 重写 `_play_death_visual()`（4 阶段：anim → hide HUD → hold → fade）
+  - 新增 helper `_play_hit_flash()` + `_body_node()`
+  - 新增常量 `CORPSE_HOLD_S=1.5` / `CORPSE_FADE_S=1.5` / `HIT_FLASH_RAMP_S=0.03` / `HIT_FLASH_RECOVER_S=0.05` / `HIT_FLASH_COLOR=Color(2.0,1.6,1.6,1)`
+- `scripts/battle/battle_scene.gd`：
+  - 加 `_camera_shake: CameraShake` 字段
+  - 加 `_setup_screen_shake()` + `_on_any_unit_damaged()`
+  - `_setup_camera_follow()` 末尾调用 `_setup_screen_shake()`
+  - `_exit_tree()` 加 EventBus.unit_damaged 解绑
+
+#### 资源 / 美术
+
+**零新增**。本版本完全不碰单位 atlas / sprite_frames / .tres，与并行的 v0.0.6 骨骼动画工作流完全不冲突。
+
+#### 验收图（11 张，对照 v0.0.6 同位置）
+
+`build/milestone_qa/v007_*.png`：
+- timeline f30/180/360/720/1200/1800/2400 — 6 个时间点对照 v006 / v005 看节奏变化（尸体停留更长）
+- ranged_first_dmg15 — 远程首发命中瞬间（对应 ranged hit-flash + 0.10 trauma 震屏）
+- splash_first_dmg133 / splash_impact_dmg162 — splash 落地瞬间（对应 splash hit-flash + 0.45 trauma 震屏，4-5 个目标同时闪）
+- battle_end_victory + battle_end_victory_post + final_f1754 — 战斗结束 + 尸体停留段
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+#### 玩家视角
+
+- 跑 BattleScene → 每次伤害都看得到/感觉到反馈：
+  - 弓箭擦伤银甲：被击单位 ~80ms 一闪 + 镜头几乎察觉不到的 0.1 px 颤动
+  - 法师 burst 击中布甲：被击单位明显闪白 + 镜头 ~2 px 颤动 0.3s
+  - 投石机 splash 落 5 人：5 人同时闪红 + 镜头一次大震屏（max 8 px，~0.6s 衰减）
+- 单位死亡时不立即消失，**3 秒尸体停留 + 淡出** —— 死亡读作"事件"而非"消失"
+- HP 条 / Label 死亡瞬间消失（不再陪着 body 淡 0.6s 显得"幽灵化"）
+
+#### 开发者视角
+
+- `EventBus.unit_damaged(unit, amount, source)` 是新的"hit happened"中枢挂载点 —— 后续粒子 vfx / 屏幕闪光 / 音效都从这里挂
+- `CameraShake.kick(intensity)` 可在任何代码处直接调用（拿 BattleScene._camera_shake 引用），不限于 EventBus 路径
+- `UnitBase.CORPSE_HOLD_S` / `CORPSE_FADE_S` / `HIT_FLASH_*` 常量集中暴露，单点调参
+- 新增 12 个 CameraShake 单测，全测试 324 → 336（+12，0 回归）
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+#### 已知次要瑕疵
+
+- **闪红没有粒子**：纯 modulate 闪一下，没有伴随血溅 / 火星 / 尘土 —— v0.0.4 之后做的 T113 粒子 vfx 是后续工作
+- **震屏仅 amplitude 8 px**：保守设置，避免影响 1080p 横屏的战场可读性。后续做"暂停 + 子弹时间"功能时可考虑 ult 大招瞬间放大到 20 px
+- **尸体没有躺平动画**：death 动画是 v0.0.6 12 关节里的 keyframe（躯干前倾 75°），不是真正的"倒地"。后续可加"死亡瞬间 → 1.5s 内 root y 沉降 + 旋转 90° 平躺"
+- **死亡时武器没甩出**：剑还握在手里跟着尸体淡掉。理想：runtime 把 weapon bone 重 parent 到 BattleScene root + 给 -180° spin，做"撒手扔武器"
+
+#### 占位 / 简化
+
+- Hit-flash 颜色 `Color(2.0, 1.6, 1.6, 1)` 是"略偏暖白"的硬编码，没按攻击类型分色（火攻应偏橙、冰攻应偏蓝）—— 后续可让 `EventBus.unit_damaged` payload 加 `damage_type` 字段
+- Intensity 映射 4 档（5/15/35%）是经验值，未做 user-test 调整。
+- `_camera_shake.max_amplitude_px = 8.0` 写死，未做"分辨率自适应"或"无障碍设置（可关震屏）"
+
+#### 暂未做（明确推迟）
+
+- T113 完整粒子 vfx 系统（血溅 / 火星 / 闪电弧）—— 等并行美术线空闲后做
+- T115 命中震动反馈（控制器 rumble）—— 现在是手机端，跳过
+- T120 战斗 HUD 升级 —— 下一个版本候选
+- T204 地图渲染管线（地形纹理 / shader）—— 大坑，待优先级再排
+
+---
+
+### 5. 下一个版本计划做什么？
+
+**v0.0.8 候选方向**（按当前 ROI 排序）：
+
+1. **T120 战斗 HUD**：当前战场总览 / 单位选中面板 / 时间倍速 / 暂停按钮。纯代码，跟单位资源不冲突，可继续并行
+2. **粒子 vfx 集成**：当并行美术线空闲后，做 T113 完整体（血溅 / 法术冲击 / 死亡尘云），把"反馈三件套"升级到"反馈五件套"
+3. **死亡进阶**：body fade 改成 root y 沉降 + 旋转 90° 平躺、weapon detach spin
+4. **Intensity 用户调节**：accessibility 设置加"减弱屏幕震动"toggle（trauma × 0.3）
+
+待用户决定。
+
+---
+
+
 
 **交付日期**：2026-05-07
 **对应里程碑**：M2 v0.0.6 Phase 3（基于 Phase 1 设计 + Phase 2/2.5 PoC 升级到生产形态）

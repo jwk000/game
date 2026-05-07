@@ -64,6 +64,11 @@ var _movement_ctrl: MovementController = null
 var _battle_scene: Node = null
 var _ctx_resolved: bool = false
 
+## v0.0.7 T113-A — currently-running hit-flash tween, kept so that a
+## new hit can pre-empt a still-running flash without leaving the body
+## stuck on the flash color.
+var _hit_flash_tween: Tween = null
+
 # ─── Local Signals (in addition to EventBus) ─────────────────────────────────
 
 signal hp_changed(current: int, maximum: int)
@@ -88,7 +93,7 @@ var _sprite: AnimatedSprite2D = null
 ## ballooning disk + AI-generation cost. Falls back to AnimatedSprite2D for
 ## units that don't yet have a Phase-3 atlas authored.
 var _skeletal: Node2D = null   # actually SkeletalUnitRig but kept Node2D-typed
-                               # to avoid forcing a class import in headless tests
+							   # to avoid forcing a class import in headless tests
 
 ## ColorRect placeholder. Used as fallback when no sprite_frames load, AND
 ## also kept around for headless smoke tests that don't load actual PNGs.
@@ -215,6 +220,13 @@ func take_damage(amount: int, source: UnitBase = null) -> void:
 	hp_changed.emit(current_hp, data.max_hp)
 	EventBus.unit_damaged.emit(self, amount, source)
 	_update_hp_bar()
+
+	# v0.0.7 T113-A — hit-flash: brief white-ish punch on the body so the
+	# player feels the impact even when the damage number itself is small.
+	# Skipped on the lethal hit because _play_death_visual will take over
+	# the body's modulate channel one frame later.
+	if current_hp > 0:
+		_play_hit_flash()
 
 	if current_hp == 0:
 		_die(source)
@@ -736,14 +748,101 @@ func _update_hp_bar() -> void:
 		_hp_bar.color = Color(0.95, 0.20, 0.20, 1.0)
 
 
+## v0.0.7 T113-A — corpse hold + fade.
+##
+## Old (v0.0.3-v0.0.6): single self.modulate:a tween over 0.6s, queue_free.
+## Problem: HP bar / label / body all faded together with no body-on-ground
+## moment, and the corpse vanished too fast for the eye to register that a
+## kill just happened.
+##
+## New (v0.0.7):
+##   1. Switch to "death" anim (sticky — _set_anim_state ignores further
+##      transitions once we're here, lines 862-864).
+##   2. Hide HP bar background, HP bar fill, and the unit name label
+##      immediately. They look wrong floating over a corpse.
+##   3. Hold the body (and the footprint shadow) at full opacity for
+##      CORPSE_HOLD_S so the kill reads visually.
+##   4. Fade body + shadow alpha to 0 over CORPSE_FADE_S.
+##   5. queue_free.
+##
+## We tween `self.modulate:a` for the fade phase since by step 3 the only
+## still-visible children are the body (sprite/skeletal) + shadow — both
+## inherit from self.modulate. Hiding the HP/label first (step 2) is what
+## makes this safe.
+const CORPSE_HOLD_S: float = 1.5
+const CORPSE_FADE_S: float = 1.5
+
 func _play_death_visual() -> void:
-	# T113: Switch to death anim before fading. If we have a sprite, the
-	# death frame stays visible during the fade (since death anim is one-shot).
-	# If we're on placeholder ColorRect, the rect itself fades.
 	_set_anim_state(&"death")
+
+	# Step 2 — kill HUD elements right away. Use `visible = false` rather
+	# than free, both because they're cheap to keep and because some
+	# tests / debug overlays expect the nodes to still exist.
+	if _hp_bar != null:
+		_hp_bar.visible = false
+	if _hp_bar_bg != null:
+		_hp_bar_bg.visible = false
+	if _label != null:
+		_label.visible = false
+
+	# Cancel any in-flight hit flash so it doesn't briefly restore the
+	# body to faction tint mid-death.
+	if _hit_flash_tween != null and _hit_flash_tween.is_valid():
+		_hit_flash_tween.kill()
+		_hit_flash_tween = null
+
+	# Step 3+4 — hold the corpse, then fade.
 	var tween: Tween = create_tween()
-	tween.tween_property(self, "modulate:a", 0.0, 0.6)
+	tween.tween_interval(CORPSE_HOLD_S)
+	tween.tween_property(self, "modulate:a", 0.0, CORPSE_FADE_S)
 	tween.tween_callback(queue_free)
+
+
+## v0.0.7 T113-A — short white-punch flash on the body when this unit
+## takes damage. ~80 ms total: snap to flash color in 30 ms, ease back
+## to faction tint in 50 ms. Multiplicative blend with faction tint
+## means a friendly unit flashes pinkish, an enemy flashes whitish —
+## both read as "ow!" without losing faction identity.
+##
+## Pre-empts itself: a new hit while a flash is still easing back will
+## kill the in-flight tween and start fresh, so spam-attacks visibly
+## stack.
+const HIT_FLASH_RAMP_S: float = 0.03
+const HIT_FLASH_RECOVER_S: float = 0.05
+const HIT_FLASH_COLOR := Color(2.0, 1.6, 1.6, 1.0)  # multiplicative; >1 brightens
+
+func _play_hit_flash() -> void:
+	var body: CanvasItem = _body_node()
+	if body == null:
+		return
+	if _hit_flash_tween != null and _hit_flash_tween.is_valid():
+		_hit_flash_tween.kill()
+	var base_tint: Color = _faction_tint()
+	var punched: Color = base_tint * HIT_FLASH_COLOR
+	# Color.* operations don't clamp; that's fine — modulate >1 is valid
+	# and is precisely what makes the flash feel bright.
+	_hit_flash_tween = create_tween()
+	_hit_flash_tween.tween_property(body, "modulate", punched, HIT_FLASH_RAMP_S)
+	_hit_flash_tween.tween_property(body, "modulate", base_tint, HIT_FLASH_RECOVER_S)
+
+
+## Returns whichever node is the visible "body" for this unit:
+##   - SkeletalUnitRig (Phase 3)            if present
+##   - AnimatedSprite2D (T113)              else if present
+##   - ColorRect placeholder (_visual)      otherwise
+##
+## Used by hit-flash so the modulate change scopes to just the body, not
+## to self (which would also flash HP bar / label / footprint shadow).
+func _body_node() -> CanvasItem:
+	if _skeletal != null and is_instance_valid(_skeletal):
+		return _skeletal
+	if _sprite != null and is_instance_valid(_sprite):
+		return _sprite
+	# Fallback: the placeholder rect doubles as both body AND footprint
+	# in non-art mode, so flashing it is acceptable.
+	if _visual != null and is_instance_valid(_visual) and _sprite == null and _skeletal == null:
+		return _visual
+	return null
 
 
 # ─── Sprite / Animation (T113) ──────────────────────────────────────────────
