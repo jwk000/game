@@ -735,7 +735,13 @@ func _spawn_floating_damage_label(unit: UnitBase, amount: int) -> void:
 	# project the unit's world coord every frame to track the moving
 	# target — overkill for a 0.6s effect.
 	add_child(label)
-	label.global_position = unit.global_position + Vector2(0, FLOATING_DMG_OFFSET_Y)
+	# v0.0.18 T120-G — spawn jitter so consecutive hits on the same
+	# unit don't stack labels on a single vertical line. Pass null
+	# RNG so we use the global one (visual noise, non-deterministic
+	# is fine).
+	var jitter: Vector2 = FloatingDamageLabel.compute_spawn_jitter()
+	label.global_position = unit.global_position \
+			+ Vector2(0, FLOATING_DMG_OFFSET_Y) + jitter
 	label.setup(amount)
 
 

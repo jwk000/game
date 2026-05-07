@@ -27,6 +27,15 @@ class_name FloatingDamageLabel
 
 const FLOAT_DURATION_S: float = 0.6
 const FLOAT_DISTANCE_PX: float = 50.0
+
+## v0.0.18 T120-G — spawn-time horizontal/vertical jitter so a unit
+## taking multiple hits in a 0.6s window doesn't stack labels on a
+## single vertical line. A small horizontal spread (±15px) reads as
+## "popcorn scatter" without losing the "above this unit" anchor;
+## negative-only Y jitter (0..-10px) means stacked labels still
+## start at or above head height, never below.
+const JITTER_HORIZONTAL_PX: float = 15.0
+const JITTER_VERTICAL_MAX_PX: float = 10.0
 ## Damage amount thresholds → which font_size + color tier applies.
 ## Tuned against the v0.0.3 unit kit:
 ##   - normal hits land 20-30 (e.g. squire on knight)
@@ -96,6 +105,31 @@ static func classify_tier(amount: int) -> int:
 	if amount <= TIER_BIG_MAX:
 		return 1
 	return 2
+
+
+## v0.0.18 T120-G — spawn jitter offset generator. Caller passes its
+## own RandomNumberGenerator so tests can seed deterministic output;
+## production callers pass null and we fall through to the global
+## RNG (cheap, non-deterministic, fine for visual noise).
+##
+## Returns a Vector2 offset to ADD to the unit-head spawn anchor.
+## Range:
+##   x: [-JITTER_HORIZONTAL_PX, +JITTER_HORIZONTAL_PX]   (±15px)
+##   y: [-JITTER_VERTICAL_MAX_PX, 0]                     (-10..0px)
+##
+## We bias Y to negative-only so consecutive hits' labels start at or
+## above the previous one — they never appear below the HP bar where
+## they'd compete with the bar fill animation for attention.
+static func compute_spawn_jitter(rng: RandomNumberGenerator = null) -> Vector2:
+	var x: float
+	var y: float
+	if rng != null:
+		x = rng.randf_range(-JITTER_HORIZONTAL_PX, JITTER_HORIZONTAL_PX)
+		y = rng.randf_range(-JITTER_VERTICAL_MAX_PX, 0.0)
+	else:
+		x = randf_range(-JITTER_HORIZONTAL_PX, JITTER_HORIZONTAL_PX)
+		y = randf_range(-JITTER_VERTICAL_MAX_PX, 0.0)
+	return Vector2(x, y)
 
 
 func _color_for_tier(tier: int) -> Color:
