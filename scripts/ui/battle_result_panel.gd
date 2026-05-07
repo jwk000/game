@@ -48,6 +48,13 @@ class_name BattleResultPanel
 ## BattleMvpScorer.pick_mvp returns, or {} when no candidate).
 ## Empty MVP → entire row hides (no badge, no spacer cost).
 ##
+## v0.0.15 T122-D — three-stage entrance animation for the MVP row:
+##   delay (0.30s, while panel fade-in runs) → scale + alpha pop-in
+##   (0.25s, TRANS_BACK overshoot) → tag color flash gold→white→gold
+##   (0.30s). Total ~0.85s. Repeat show_result calls kill the
+##   in-flight tween before starting a new one to avoid overlap. See
+##   _animate_mvp_entrance for sequencing details.
+##
 ## ─── Signals ─────────────────────────────────────────────────────────
 ## restart_pressed → BattleScene reloads the scene
 ## back_pressed    → BattleScene returns to main menu
@@ -92,6 +99,16 @@ var _mvp_row: HBoxContainer = null
 var _mvp_avatar: TextureRect = null
 var _mvp_name_label: Label = null
 var _mvp_microline_label: Label = null
+# v0.0.15 T122-D — promoted to member so the entrance flash animation
+# can target it. Created in _build_mvp_row, retained for the lifetime
+# of the panel.
+var _mvp_tag_label: Label = null
+# v0.0.15 T122-D — currently-running entrance Tween (or null when no
+# animation is in flight). Kept as a member so that repeated
+# show_result calls can kill the previous tween before starting a new
+# one — otherwise overlapping tweens would race over modulate / scale
+# and produce flicker (or worse, leave the avatar half-faded).
+var _mvp_tween: Tween = null
 
 # ─── State ───────────────────────────────────────────────────────────
 var _shown: bool = false
@@ -259,14 +276,15 @@ func _build_mvp_row(parent: VBoxContainer) -> void:
 
 	# "MVP" tag above name to anchor the row's purpose. Same gold tone as
 	# the unit name but smaller — reads as "MVP: <name>" without needing
-	# a colon character.
-	var tag := Label.new()
-	tag.name = "MvpTag"
-	tag.text = "MVP"
-	tag.add_theme_font_size_override("font_size", MVP_MICROLINE_FONT_SIZE)
-	tag.add_theme_color_override("font_color", COLOR_MVP_NAME)
-	tag.modulate = Color(1, 1, 1, 0.85)
-	text_box.add_child(tag)
+	# a colon character. v0.0.15 T122-D promotes this to a member so the
+	# entrance flash animation can target its modulate.
+	_mvp_tag_label = Label.new()
+	_mvp_tag_label.name = "MvpTag"
+	_mvp_tag_label.text = "MVP"
+	_mvp_tag_label.add_theme_font_size_override("font_size", MVP_MICROLINE_FONT_SIZE)
+	_mvp_tag_label.add_theme_color_override("font_color", COLOR_MVP_NAME)
+	_mvp_tag_label.modulate = Color(1, 1, 1, 0.85)
+	text_box.add_child(_mvp_tag_label)
 
 	_mvp_name_label = Label.new()
 	_mvp_name_label.name = "MvpName"
@@ -286,14 +304,26 @@ func _build_mvp_row(parent: VBoxContainer) -> void:
 ## v0.0.14 T122-C — populate / hide the MVP row from the stats payload.
 ## Called from show_result via _populate_stats. Empty input → row hides
 ## entirely (no orphan "MVP" tag with blank name showing).
+##
+## v0.0.15 T122-D — kicks off the entrance animation (delayed pop-in +
+## tag flash) on the populated path; kills any in-flight tween on the
+## hide path so a repeat call with empty mvp can't leave the row
+## stuck mid-animation.
 func _populate_mvp_row(mvp: Dictionary) -> void:
 	if _mvp_row == null:
 		return
+	# Always cancel any prior entrance tween — both paths below
+	# overwrite the row contents, and we don't want a stale tween to
+	# keep mutating modulate / scale after content changed.
+	_kill_mvp_tween()
 	if mvp.is_empty():
 		_mvp_row.visible = false
 		_mvp_name_label.text = ""
 		_mvp_microline_label.text = ""
 		_mvp_avatar.texture = null
+		# Reset transient animated properties so the row is in a known
+		# resting state if it's later re-populated.
+		_reset_mvp_anim_props()
 		return
 
 	var display_name: String = String(mvp.get("display_name", "Unit"))
@@ -306,6 +336,7 @@ func _populate_mvp_row(mvp: Dictionary) -> void:
 	)
 	_mvp_avatar.texture = _resolve_mvp_avatar_texture(mvp)
 	_mvp_row.visible = true
+	_animate_mvp_entrance()
 
 
 ## Resolve avatar Texture2D for the MVP entry. Path convention matches
@@ -336,6 +367,135 @@ func _resolve_mvp_avatar_texture(mvp: Dictionary) -> Texture2D:
 	if ResourceLoader.exists(fallback):
 		return load(fallback) as Texture2D
 	return null
+
+
+# ─── MVP Entrance Animation (v0.0.15 T122-D) ────────────────────────
+##
+## Three-stage entrance animation for the MVP badge:
+##   Stage 0 (panel fade 0.00–0.20s): existing modulate:a 0→1 on `self`.
+##                                     The MVP row is configured with
+##                                     scale=(0.6,0.6) + modulate:a=0
+##                                     so it stays invisible during this
+##                                     stage even though the panel is
+##                                     fading in around it.
+##   Stage 1 (pop-in 0.30–0.55s):     row scale 0.6→1.0 + modulate:a 0→1
+##                                     with TRANS_BACK + EASE_OUT for a
+##                                     gentle "pop" overshoot.
+##   Stage 2 (tag flash 0.55–0.85s): MVP tag modulate goes
+##                                     gold → white → gold once,
+##                                     punching the eye toward the
+##                                     "hero moment" without disturbing
+##                                     the more dignified name/microline.
+##
+## The pop-in overshoot is intentional and capped at TRANS_BACK's
+## default ~0.10 overshoot; if it ever feels excessive we'd lean
+## toward TRANS_ELASTIC + reduced amplitude rather than tightening the
+## back curve, because elastic better matches the "fanfare" register
+## without losing the scale settle.
+##
+## Animation values are exposed as constants below so unit tests can
+## reason about timing without scraping internals.
+const MVP_ANIM_DELAY_S: float = 0.30
+const MVP_ANIM_POPIN_DURATION_S: float = 0.25
+const MVP_ANIM_FLASH_DURATION_S: float = 0.30
+const MVP_ANIM_POPIN_START_SCALE: Vector2 = Vector2(0.6, 0.6)
+const MVP_ANIM_POPIN_END_SCALE: Vector2 = Vector2(1.0, 1.0)
+const MVP_ANIM_TOTAL_S: float = MVP_ANIM_DELAY_S \
+		+ MVP_ANIM_POPIN_DURATION_S + MVP_ANIM_FLASH_DURATION_S
+const COLOR_MVP_FLASH_PEAK: Color = Color(1.0, 1.0, 1.0, 1.0)
+const COLOR_MVP_TAG_REST: Color = Color(1, 1, 1, 0.85)
+
+
+## Reset transient animation properties (modulate / scale / pivot) on
+## the MVP row + tag back to their resting values. Called both before
+## starting a new animation (so we always start from a clean baseline,
+## even if a prior tween was killed mid-flight) and on the hide path.
+func _reset_mvp_anim_props() -> void:
+	if _mvp_row != null:
+		_mvp_row.scale = MVP_ANIM_POPIN_END_SCALE
+		_mvp_row.modulate = Color(1, 1, 1, 1)
+	if _mvp_tag_label != null:
+		_mvp_tag_label.modulate = COLOR_MVP_TAG_REST
+
+
+## Kill the in-flight entrance tween if one exists. Idempotent — safe
+## to call when no tween is running. Tests use this to assert post-kill
+## state.
+func _kill_mvp_tween() -> void:
+	if _mvp_tween != null and _mvp_tween.is_valid():
+		_mvp_tween.kill()
+	_mvp_tween = null
+
+
+## Pivot the row at its center so the scale tween appears symmetric
+## around the badge's visual centroid rather than scaling out from
+## (0,0) of the row's local rect — which would visibly slide the
+## avatar diagonally during pop-in.
+func _center_mvp_pivot() -> void:
+	if _mvp_row == null:
+		return
+	var s := _mvp_row.size
+	if s == Vector2.ZERO:
+		# Layout hasn't run yet — fall back to expected size from the
+		# avatar dimensions. The first frame's pivot may be slightly
+		# off, but by the time the pop-in tween runs (delayed 0.30s)
+		# Container layout has resolved. Re-pivot in the tween's
+		# "before pop-in" callback for safety.
+		s = MVP_AVATAR_SIZE
+	_mvp_row.pivot_offset = s * 0.5
+
+
+## Drive the three-stage entrance animation. Always kills any prior
+## tween (caller did the same defensively, but we double-up so this
+## helper is safe to call from anywhere). Headless safe — Tween
+## doesn't require a viewport, only a SceneTree, which add_child_autofree
+## already provides in tests.
+func _animate_mvp_entrance() -> void:
+	if _mvp_row == null or _mvp_tag_label == null:
+		return
+	_kill_mvp_tween()
+	# Force the resting scale/modulate first, THEN snap to the start
+	# of stage 1 — guarantees the row state is deterministic regardless
+	# of what the previous show_result left behind.
+	_reset_mvp_anim_props()
+	_mvp_row.scale = MVP_ANIM_POPIN_START_SCALE
+	_mvp_row.modulate = Color(1, 1, 1, 0.0)
+	_mvp_tag_label.modulate = COLOR_MVP_TAG_REST
+	_center_mvp_pivot()
+
+	var tw := create_tween()
+	_mvp_tween = tw
+	# Stage 0 → 1 boundary: hold for the panel-fade duration, then
+	# pop in the row.
+	tw.tween_interval(MVP_ANIM_DELAY_S)
+	tw.tween_property(
+		_mvp_row, "modulate:a", 1.0, MVP_ANIM_POPIN_DURATION_S
+	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# Parallel scale on the same interval — set_parallel attaches the
+	# next tween to the previous one's start.
+	tw.parallel().tween_property(
+		_mvp_row, "scale", MVP_ANIM_POPIN_END_SCALE,
+		MVP_ANIM_POPIN_DURATION_S
+	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	# Stage 2 — tag flash: gold → white halfway, then back to rest.
+	# Two half-duration tweens give a clean triangle without needing
+	# a custom easing curve.
+	var flash_half := MVP_ANIM_FLASH_DURATION_S * 0.5
+	tw.tween_property(
+		_mvp_tag_label, "modulate", COLOR_MVP_FLASH_PEAK, flash_half
+	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(
+		_mvp_tag_label, "modulate", COLOR_MVP_TAG_REST, flash_half
+	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+## v0.0.15 T122-D test helper: jump the entrance animation to its
+## final state instantly. Tests use this to assert the post-animation
+## resting values without needing to advance simulated time. Safe to
+## call when no tween is running (no-op in that case).
+func skip_mvp_animation_to_end() -> void:
+	_kill_mvp_tween()
+	_reset_mvp_anim_props()
 
 
 func _make_button(node_name: String, text: String) -> Button:
@@ -421,22 +581,38 @@ func get_displayed_stats() -> Dictionary:
 ##     "microline": String,
 ##     "has_avatar": bool,
 ##   }
+##
+## v0.0.15 T122-D adds:
+##   "is_animating": bool       # entrance tween in flight
+##   "row_alpha":    float      # current modulate.a on _mvp_row
+##   "row_scale":    Vector2    # current scale on _mvp_row
+##   "tag_modulate": Color      # current modulate on _mvp_tag_label
+##                              # (lets tests verify flash peak / rest)
 func get_mvp_display() -> Dictionary:
 	var out: Dictionary = {
 		"visible": false,
 		"name": "",
 		"microline": "",
 		"has_avatar": false,
+		"is_animating": false,
+		"row_alpha": 1.0,
+		"row_scale": Vector2.ONE,
+		"tag_modulate": Color(1, 1, 1, 1),
 	}
 	if _mvp_row == null:
 		return out
 	out["visible"] = _mvp_row.visible
+	out["row_alpha"] = _mvp_row.modulate.a
+	out["row_scale"] = _mvp_row.scale
 	if _mvp_name_label != null:
 		out["name"] = _mvp_name_label.text
 	if _mvp_microline_label != null:
 		out["microline"] = _mvp_microline_label.text
 	if _mvp_avatar != null:
 		out["has_avatar"] = _mvp_avatar.texture != null
+	if _mvp_tag_label != null:
+		out["tag_modulate"] = _mvp_tag_label.modulate
+	out["is_animating"] = _mvp_tween != null and _mvp_tween.is_valid()
 	return out
 
 
