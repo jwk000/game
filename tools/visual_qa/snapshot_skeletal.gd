@@ -18,16 +18,27 @@ extends SceneTree
 const RIG_SCRIPT := preload("res://scripts/units/skeletal_unit_rig.gd")
 const ATLAS_ROOT := "res://art/units_skeletal"
 const RIG_BY_RACE := {"human": "res://data/rigs/human_v2.json"}
+
+
+# Same two-tier dispatch as UnitBase: per-unit rig override first, race
+# default second. See scripts/units/unit_base.gd._try_setup_skeletal.
+func _resolve_rig_path(race: String, unit_id: String) -> String:
+	var per_unit := "res://data/rigs/%s.json" % unit_id
+	if FileAccess.file_exists(per_unit):
+		return per_unit
+	return RIG_BY_RACE.get(race, "")
 const OUT_DIR := "user://skeletal_qa"
 
-# Per-anim "interesting" sample times (seconds). attack peaks at the
-# follow-through frame; idle/walk samples mid-cycle so motion is
-# visible; death captures the falling moment.
+# Per-anim "interesting" sample times (seconds). For attack we
+# capture three phases: t≈0.2 (windup peak), t≈0.4 (impact), t≈0.55
+# (follow-through) so the validator can see the motion arc. For
+# walk we sample at 0.0 (rest), 0.125 (foot lift), 0.25 (mid-stride)
+# so leg cycle is obvious. Idle and death just need one frame.
 const SAMPLE_TIMES := {
-	"idle":   0.50,
-	"walk":   0.25,
-	"attack": 0.45,
-	"death":  0.50,
+	"idle":   [0.50],
+	"walk":   [0.0, 0.125, 0.25],
+	"attack": [0.20, 0.40, 0.55],
+	"death":  [0.30, 0.50],
 }
 
 
@@ -63,8 +74,10 @@ func _discover_units() -> Array:
 			break
 		if race == "." or race == ".." or not root_dir.current_is_dir():
 			continue
-		if not RIG_BY_RACE.has(race):
-			continue
+		# Don't filter on race here — per-unit rig overrides may
+		# exist for non-humanoids on a humanoid race (e.g. h6_catapult
+		# under human/). _resolve_rig_path handles the dispatch.
+		pass
 		var race_dir := DirAccess.open(ATLAS_ROOT + "/" + race)
 		if race_dir == null:
 			continue
@@ -112,7 +125,7 @@ func _snapshot_unit(entry: Dictionary) -> void:
 	world.add_child(holder)
 
 	var rig: Node2D = RIG_SCRIPT.new()
-	rig.set("rig_path", RIG_BY_RACE.get(entry.race, ""))
+	rig.set("rig_path", _resolve_rig_path(entry.race, entry.unit_id))
 	rig.set("race", entry.race)
 	rig.set("unit_id", entry.unit_id)
 	rig.set("auto_play_idle", false)
@@ -139,18 +152,22 @@ func _snapshot_unit(entry: Dictionary) -> void:
 		return String(a) < String(b))
 
 	for an in anims:
-		var t: float = float(SAMPLE_TIMES.get(String(an), 0.3))
-		rig.call("play", StringName(an))
-		# Seek directly inside the rig so the sampled frame is
-		# deterministic regardless of how the engine schedules
-		# _process this tick.
-		rig.set("_anim_time", t)
-		rig.call("_apply_animation_at_time", t)
-		await process_frame
-		await process_frame
-		var img: Image = root.get_viewport().get_texture().get_image()
-		var path: String = "%s/%s__%s__t%03d.png" % [
-			OUT_DIR, entry.unit_id, String(an), int(round(t * 100)),
-		]
-		img.save_png(ProjectSettings.globalize_path(path))
-		print("  saved %s" % path)
+		var samples: Variant = SAMPLE_TIMES.get(String(an), [0.3])
+		if not (samples is Array):
+			samples = [samples]
+		for t_var in samples:
+			var t: float = float(t_var)
+			rig.call("play", StringName(an))
+			# Seek directly inside the rig so the sampled frame is
+			# deterministic regardless of how the engine schedules
+			# _process this tick.
+			rig.set("_anim_time", t)
+			rig.call("_apply_animation_at_time", t)
+			await process_frame
+			await process_frame
+			var img: Image = root.get_viewport().get_texture().get_image()
+			var path: String = "%s/%s__%s__t%03d.png" % [
+				OUT_DIR, entry.unit_id, String(an), int(round(t * 100)),
+			]
+			img.save_png(ProjectSettings.globalize_path(path))
+			print("  saved %s" % path)

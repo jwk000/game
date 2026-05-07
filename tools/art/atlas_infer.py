@@ -157,7 +157,14 @@ def default_joint_in_parent(
     if bone.endswith("_lower"):
         return (cx, ph - 4)                   # knee: bottom of thigh
     if bone == "weapon":
-        return (cx, ph - max(4, ph // 8))     # hand: bottom of forearm
+        # The weapon attaches at the rendered HAND of arm_r_fore.
+        # The forearm sprite is drawn elbow-at-top, hand-at-bottom,
+        # so the hand lives at roughly bbox-bottom-centre, with a
+        # tiny inset for the wrist (~5% from bottom). Earlier
+        # attempts used ph - ph/8 which sat the hand 12% up from the
+        # bottom — too high, leaving the weapon dangling below the
+        # palm.
+        return (cx, int(ph * 0.95))
     return (cx, ph // 2)
 
 
@@ -703,7 +710,14 @@ def default_pivot(bone: str, w: int, h: int) -> Tuple[int, int]:
     if bone == "head":
         return (cx, h - 2)             # neck = very bottom of head bbox
     if bone == "weapon":
-        return (cx, h - max(2, h // 12))  # grip at bottom; small inset for cross-guard centre
+        # Weapon sprites are drawn vertically. The atlas convention
+        # in v0.0.7 leaves the orientation up to Gemini — typically
+        # blade UP, grip + pommel DOWN. The pivot lands inside the
+        # GRIP wrap so that, after the rig applies a 180° "carried
+        # at the side" rotation in idle/walk, the hand wraps the
+        # grip cleanly. Empirically the grip's centre sits at ~85%
+        # down from the top of the bbox.
+        return (cx, int(h * 0.85))
     if bone.endswith("_fore"):
         return (cx, 2)                 # elbow = very top of forearm bbox
     if bone.endswith("_lower"):

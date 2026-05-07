@@ -36,16 +36,17 @@
   "animations": {
     "idle": {
       "duration": 2.0, "loop": true, "fps_hint": 4,
-      "doc": "Slow breathing cycle. Torso bobs 2px down, head nods 1deg.",
+      "doc": "Slow breathing cycle. Torso bobs 2px down, head nods 1deg. Weapon rotated 180deg so the BLADE points down (carried-at-the-side pose) instead of straight up like the atlas pose.",
       "tracks": {
         "torso_upper.y_offset": [[0.0, 0.0], [1.0, -2.0], [2.0, 0.0]],
-        "head.rotation":        [[0.0, 0.0], [1.0,  1.0], [2.0, 0.0]]
+        "head.rotation":        [[0.0, 0.0], [1.0,  1.0], [2.0, 0.0]],
+        "weapon.rotation":      [[0.0, 180.0], [2.0, 180.0]]
       }
     },
 
     "walk": {
       "duration": 0.5, "loop": true, "fps_hint": 8,
-      "doc": "March cycle: legs swing +-15deg with knees bending, arms counter-swing with elbow flex, pelvis sways +-2deg, torso bobs.",
+      "doc": "March cycle: legs swing +-15deg with knees bending, arms counter-swing with elbow flex, pelvis sways +-2deg, torso bobs. Weapon held at the side (180deg from atlas).",
       "tracks": {
         "pelvis.rotation":      [[0.0,  2.0], [0.25, -2.0], [0.5,  2.0]],
         "leg_l_upper.rotation": [[0.0,-15.0], [0.25, 15.0], [0.5,-15.0]],
@@ -56,19 +57,20 @@
         "arm_l_fore.rotation":  [[0.0,-15.0], [0.25, 15.0], [0.5,-15.0]],
         "arm_r_upper.rotation": [[0.0,-10.0], [0.25, 10.0], [0.5,-10.0]],
         "arm_r_fore.rotation":  [[0.0, 15.0], [0.25,-15.0], [0.5, 15.0]],
-        "torso_upper.y_offset": [[0.0, 0.0], [0.125, -1.0], [0.25, 0.0], [0.375, -1.0], [0.5, 0.0]]
+        "torso_upper.y_offset": [[0.0, 0.0], [0.125, -1.0], [0.25, 0.0], [0.375, -1.0], [0.5, 0.0]],
+        "weapon.rotation":      [[0.0, 180.0], [0.5, 180.0]]
       }
     },
 
     "attack": {
       "duration": 0.6, "loop": false, "fps_hint": 6,
-      "doc": "Sword swing. Torso twists -8deg windup then 12deg follow-through. Right shoulder windsup -90deg then comes forward to -30. Forearm whips -60 then 20 (overshoot for impact). Weapon rotates -30 then +30 around its grip pivot.",
+      "doc": "Generic sword swing baseline (most units override via unit_overrides). Note the weapon track REUSES the 180deg held-at-side baseline, swinging through 90deg at impact (blade horizontal) before snapping back to held-at-side. Torso twists -8 windup then 12 follow-through. Most per-unit attacks ALSO start the weapon at 180 — see unit_overrides[*].attack.tracks.weapon.rotation entries.",
       "tracks": {
         "torso_upper.rotation": [[0.0,  0.0], [0.2,  -8.0], [0.35, 12.0], [0.6, 0.0]],
         "torso_upper.x_offset": [[0.0,  0.0], [0.2,  -3.0], [0.35,  5.0], [0.6, 0.0]],
         "arm_r_upper.rotation": [[0.0,  0.0], [0.2, -90.0], [0.35,-30.0], [0.6, 0.0]],
         "arm_r_fore.rotation":  [[0.0,  0.0], [0.2, -60.0], [0.35, 20.0], [0.6, 0.0]],
-        "weapon.rotation":      [[0.0,  0.0], [0.2, -30.0], [0.35, 30.0], [0.6, 0.0]]
+        "weapon.rotation":      [[0.0,180.0], [0.2, 150.0], [0.35,210.0], [0.6,180.0]]
       }
     },
 
@@ -82,7 +84,7 @@
         "pelvis.rotation":      [[0.0, 0.0], [0.45, -10.0], [0.6, -15.0]],
         "arm_l_upper.rotation": [[0.0, 0.0], [0.6, -50.0]],
         "arm_r_upper.rotation": [[0.0, 0.0], [0.6,  60.0]],
-        "weapon.rotation":      [[0.0, 0.0], [0.2,-120.0], [0.6,-200.0]]
+        "weapon.rotation":      [[0.0,180.0], [0.2, 60.0], [0.6,-20.0]]
       }
     }
   },
@@ -99,7 +101,7 @@
           "torso_upper.x_offset": [[0.0,  0.0], [0.2,  -3.0], [0.35,  5.0], [0.6, 0.0]],
           "arm_r_upper.rotation": [[0.0,  0.0], [0.2, -90.0], [0.35,-30.0], [0.6, 0.0]],
           "arm_r_fore.rotation":  [[0.0,  0.0], [0.2, -60.0], [0.35, 20.0], [0.6, 0.0]],
-          "weapon.rotation":      [[0.0,  0.0], [0.2, -30.0], [0.35, 30.0], [0.6, 0.0]]
+          "weapon.rotation":      [[0.0,180.0], [0.2,250.0], [0.35,110.0], [0.6,180.0]]
         }
       }
     },
@@ -107,14 +109,14 @@
     "h2_longbow": {
       "attack": {
         "duration": 0.8, "loop": false, "fps_hint": 6,
-        "doc": "Bow draw + release. Both arms participate: left arm holds the bow forward (long static -50 deg), right arm pulls the string back (arm_r_upper coils 0 -> -45, arm_r_fore swings 0 -> +60 simulating the elbow pulling backward). At t=0.5 the string is released: arm_r snaps forward (+0) and the bow itself recoils briefly (weapon rotation +5 jitter then 0). Torso twists slightly left for archer's stance. NOTE: weapon bone is the bow itself, parented to arm_r_fore — when arm_r animates, bow follows. Final 0.8 -> rest.",
+        "doc": "Bow draw + release. Both arms participate: left arm holds the bow forward (long static -50 deg), right arm pulls the string back (arm_r_upper coils 0 -> -45, arm_r_fore swings 0 -> +60). At t=0.5 the string is released: arm_r snaps forward and the bow recoils briefly. Note: 'weapon' here is the bow, drawn vertically in atlas — we OFFSET 180deg so the bow stays vertical relative to the holding hand (the rig 180-rule applies to all weapons uniformly), then add a small +/-10deg recoil at release.",
         "tracks": {
           "torso_upper.rotation": [[0.0,  0.0], [0.3,  -5.0], [0.55, -3.0], [0.8, 0.0]],
           "arm_l_upper.rotation": [[0.0,  0.0], [0.2, -50.0], [0.55,-50.0], [0.8, 0.0]],
           "arm_l_fore.rotation":  [[0.0,  0.0], [0.2,  10.0], [0.55, 10.0], [0.8, 0.0]],
           "arm_r_upper.rotation": [[0.0,  0.0], [0.3, -45.0], [0.5, -45.0], [0.55, -10.0], [0.8, 0.0]],
           "arm_r_fore.rotation":  [[0.0,  0.0], [0.3,  60.0], [0.5,  60.0], [0.55,  20.0], [0.8, 0.0]],
-          "weapon.rotation":      [[0.0,  0.0], [0.5,   0.0], [0.55,  10.0], [0.65, -5.0], [0.8, 0.0]]
+          "weapon.rotation":      [[0.0,180.0], [0.5,180.0], [0.55,190.0], [0.65,175.0], [0.8,180.0]]
         }
       }
     },
@@ -122,14 +124,15 @@
     "h3_field_priest": {
       "attack": {
         "duration": 0.9, "loop": false, "fps_hint": 4,
-        "doc": "Healing cast: lift the staff overhead (arm_r_upper -130 deg) so the crystal points to the heavens, while the left hand stretches forward toward the ally being healed (arm_l_upper -60, arm_l_fore +30). Brief peak hold at 0.45-0.6s mimics 'prayer beat'. Slight torso lift (y_offset -2) to feel weightless. Weapon stays straight along the forearm — no swing, the crystal does the visual work in VFX layer (TODO).",
+        "doc": "Healing cast: lift the staff overhead (arm_r_upper -130) so the crystal points to the heavens, while the left hand stretches forward toward the ally being healed (arm_l_upper -60, arm_l_fore +30). Brief peak hold at 0.45-0.6s = 'prayer beat'. Slight torso lift (y_offset -2) to feel weightless. Weapon stays at 180 (held-at-side baseline, crystal pointing UP relative to the elevated arm = pointing to the heavens after the arm rotation chains in).",
         "tracks": {
           "torso_upper.y_offset": [[0.0,  0.0], [0.45, -2.0], [0.9,  0.0]],
           "arm_r_upper.rotation": [[0.0,  0.0], [0.45,-130.0], [0.6,-130.0], [0.9, 0.0]],
           "arm_r_fore.rotation":  [[0.0,  0.0], [0.45,  20.0], [0.6,  20.0], [0.9, 0.0]],
           "arm_l_upper.rotation": [[0.0,  0.0], [0.45, -60.0], [0.6, -60.0], [0.9, 0.0]],
           "arm_l_fore.rotation":  [[0.0,  0.0], [0.45,  30.0], [0.6,  30.0], [0.9, 0.0]],
-          "head.rotation":        [[0.0,  0.0], [0.45,  -8.0], [0.9,  0.0]]
+          "head.rotation":        [[0.0,  0.0], [0.45,  -8.0], [0.9,  0.0]],
+          "weapon.rotation":      [[0.0,180.0], [0.9,180.0]]
         }
       }
     },
@@ -137,14 +140,14 @@
     "h4_sorceress": {
       "attack": {
         "duration": 0.7, "loop": false, "fps_hint": 6,
-        "doc": "Frost bolt cast: right arm thrusts the staff forward (arm_r_upper -60, arm_r_fore +20, weapon -45 so crystal aims at target). Left hand performs the spell gesture forward (arm_l_upper -55, arm_l_fore +50). Brief hold at 0.4 = 'release moment', then snap back. Torso leans 5 deg into the cast.",
+        "doc": "Frost bolt cast: right arm thrusts the staff forward (arm_r_upper -60, arm_r_fore +20). Staff rotated 180+45=225 so the crystal aims forward (the 180 is the held-at-side baseline; +45 tilts the tip). Left hand performs the spell gesture forward (arm_l_upper -55, arm_l_fore +50). Brief hold at 0.4 = 'release moment', then snap back to the held-at-side 180 baseline.",
         "tracks": {
           "torso_upper.rotation": [[0.0,  0.0], [0.3,  -5.0], [0.55,  -5.0], [0.7, 0.0]],
           "arm_r_upper.rotation": [[0.0,  0.0], [0.3, -60.0], [0.55, -60.0], [0.7, 0.0]],
           "arm_r_fore.rotation":  [[0.0,  0.0], [0.3,  20.0], [0.55,  20.0], [0.7, 0.0]],
           "arm_l_upper.rotation": [[0.0,  0.0], [0.3, -55.0], [0.55, -55.0], [0.7, 0.0]],
           "arm_l_fore.rotation":  [[0.0,  0.0], [0.3,  50.0], [0.4,   65.0], [0.55, 50.0], [0.7, 0.0]],
-          "weapon.rotation":      [[0.0,  0.0], [0.3, -45.0], [0.55, -45.0], [0.7, 0.0]]
+          "weapon.rotation":      [[0.0,180.0], [0.3,225.0], [0.55,225.0], [0.7,180.0]]
         }
       }
     },
@@ -152,7 +155,7 @@
     "h5_silver_knight": {
       "attack": {
         "duration": 0.8, "loop": false, "fps_hint": 6,
-        "doc": "Heavy two-handed overhead chop. Phase 1 (windup, 0->0.35s): both arms swing high; arm_r_upper coils to -150 so the sword points up-and-back, arm_r_fore folds to -50, blade follows to -60. Phase 2 (peak hold, 0.35-0.45s): brief pause to convey weight (signature for elite knight). Phase 3 (descent, 0.45-0.6s): arms snap forward and down, arm_r_upper +0, arm_r_fore +25, weapon swings to +50. Phase 4 (recover, 0.6-0.8s): back to rest. Torso tilts -10 windup, +15 follow-through.",
+        "doc": "Heavy two-handed overhead chop. Phase 1 (windup, 0->0.35s): both arms swing high so the sword points up-and-back. Phase 2 (peak hold, 0.35-0.45s): brief pause to convey weight (signature for elite knight). Phase 3 (descent, 0.45-0.6s): arms snap forward and down. Phase 4 (recover, 0.6-0.8s): back to rest. Weapon track is offset by 180 (held-at-side baseline) plus the swing arc 0 -> -60 -> +50.",
         "tracks": {
           "torso_upper.rotation": [[0.0,  0.0], [0.35, -10.0], [0.5,  15.0], [0.8, 0.0]],
           "torso_upper.y_offset": [[0.0,  0.0], [0.35,  -3.0], [0.55,  4.0], [0.8, 0.0]],
@@ -160,7 +163,7 @@
           "arm_r_fore.rotation":  [[0.0,  0.0], [0.35, -50.0], [0.45, -50.0], [0.55, 25.0], [0.8, 0.0]],
           "arm_l_upper.rotation": [[0.0,  0.0], [0.35, -100.0], [0.45,-100.0], [0.55,-15.0], [0.8, 0.0]],
           "arm_l_fore.rotation":  [[0.0,  0.0], [0.35, -40.0], [0.45, -40.0], [0.55, 20.0], [0.8, 0.0]],
-          "weapon.rotation":      [[0.0,  0.0], [0.35, -60.0], [0.55,  50.0], [0.8, 0.0]]
+          "weapon.rotation":      [[0.0,180.0], [0.35,260.0], [0.55,100.0], [0.8,180.0]]
         }
       }
     },
@@ -168,7 +171,7 @@
     "h8_crusader_captain": {
       "attack": {
         "duration": 1.0, "loop": false, "fps_hint": 6,
-        "doc": "Two-handed greatsword diagonal chop. Slower and bigger than H1/H5: 0.4s windup to right shoulder (torso -15, arm_r_upper -120, weapon -45), held briefly, then 0.55s impact (torso +20, arm_r_upper -10, arm_r_fore +40, weapon +90 — full diagonal), brief follow-through, 1.0s rest. Both arms stay engaged because the great-sword is two-handed.",
+        "doc": "Two-handed greatsword diagonal chop. Slower and bigger than H1/H5: 0.4s windup to right shoulder, briefly held, then 0.55s impact (full diagonal), brief follow-through, 1.0s rest. Weapon track offset 180 + arc 0 -> -45 -> +90 -> +60.",
         "tracks": {
           "torso_upper.rotation": [[0.0,  0.0], [0.4, -15.0], [0.55, 20.0], [0.7, 10.0], [1.0, 0.0]],
           "torso_upper.x_offset": [[0.0,  0.0], [0.4,  -4.0], [0.55,  6.0], [1.0, 0.0]],
@@ -176,7 +179,7 @@
           "arm_r_fore.rotation":  [[0.0,  0.0], [0.4, -45.0], [0.55, 40.0], [0.7, 20.0], [1.0, 0.0]],
           "arm_l_upper.rotation": [[0.0,  0.0], [0.4, -90.0], [0.55,-10.0], [0.7,-15.0], [1.0, 0.0]],
           "arm_l_fore.rotation":  [[0.0,  0.0], [0.4, -30.0], [0.55, 30.0], [0.7, 15.0], [1.0, 0.0]],
-          "weapon.rotation":      [[0.0,  0.0], [0.4, -45.0], [0.55, 90.0], [0.7, 60.0], [1.0, 0.0]]
+          "weapon.rotation":      [[0.0,180.0], [0.4,260.0], [0.55, 90.0], [0.7,150.0], [1.0,180.0]]
         }
       }
     }
