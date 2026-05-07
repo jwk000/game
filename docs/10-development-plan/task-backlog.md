@@ -60,11 +60,12 @@
 | T121 战术指令面板 | ⏸️ | - | 依赖 T120 |
 | T122 战斗结算界面 | ✅ | v0.0.9 | BattleResultPanel + 6 stats + EventBus 自动驱动 + 11 单测 |
 | T122-B 结算面板分阵营详情列 | ✅ | v0.0.12 | header row "Allies · Enemies" + 5 dual formatter（双值 ` · ` 分隔，敌方数据复用 v0.0.9 stats dict）+ 单边独立降级 "—" + 2 新单测 |
+| T122-C 结算面板 MVP Unit 行 | ✅ | v0.0.14 | BattleMvpScorer (RefCounted+static, 公式 kills×100+dmg_dealt×1.0+dmg_taken_alive×0.3) + BattleScene per-unit stats 累加器 + BattleResultPanel MVP badge（60×60 头像+暖金名字+冷灰 K/D/T microline）+ 17 scorer 新单测 + 6 panel 新单测 |
 | T123 暂停 + 慢放系统 | ✅ | v0.0.8 | TimeManager (0/0.5/1/2/4×) + SpeedPanel + 28 单测 |
 | T130 三张测试关 | ✅ | v0.0.10 | SQUAD_PRESETS + 3 inherited .tscn + MainMenu 重做 + 8 单测 |
 | T131-T132 Quality Gate | ⏸️ | - | 调优 + 验收（依赖 T130 玩家盲测） |
 
-**测试覆盖**：428 GUT 单元测试通过（v0.0.13）。
+**测试覆盖**：451 GUT 单元测试通过（v0.0.14）。
 
 **已交付版本**：
 - v0.0.1（commit `69556e7`）：M0 完整 + M1 部分（寻路 + 数据 + APK + 真机）
@@ -77,6 +78,7 @@
 - v0.0.11（commit `211a803`）：T120-B HUD 顶栏 kills+duration（BattleHudTopBar + KillsLabel + DurationLabel + 13 新单测 + v0.0.9 StatusLabel 残值 bug fix）
 - v0.0.12（commit `af587cb`）：T122-B 战斗结算面板分阵营详情列（header row + 5 dual formatter + 单边独立降级 "—" + 2 新单测）
 - v0.0.13（commit `433cece`）：T120-D HUD 速度倍率持续显示（SpeedLabel + 4 档色彩语义 + 三 EventBus 信号订阅 + 11 新单测）
+- v0.0.14（commit 待 backfill）：T122-C 战斗结算面板 MVP Unit 行（BattleMvpScorer 计分公式 + BattleScene per-unit stats 累加器 + BattleResultPanel MVP badge 头像名字 K/D/T microline + 17 scorer 新单测 + 6 panel 新单测）
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 

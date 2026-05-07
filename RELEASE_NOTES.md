@@ -11,6 +11,171 @@
 
 ---
 
+## v0.0.14 — 战斗结算面板 T122-C：MVP Unit 行
+
+**交付日期**：2026-05-07
+**对应里程碑**：M1 T122-C（BattleResultPanel enhancement，T122 系列第 3 个小版本）
+**Git HEAD**：待 backfill
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：在战斗结算面板的 stats 网格下方加一行 "MVP Unit"，展示这场仗贡献度最高的我方单位 —— 头像 + 名字 + 三个微观数据（K/D/T）。** v0.0.9 T122 + v0.0.12 T122-B 把面板做到了"双方阵营战绩对照"，但所有数字都是**阵营聚合**，玩家只能看出"我方 5 kills"，看不出"是哪个 Silver Knight 拿了 3 kills、是哪个 Sorceress 输出 240 伤"。MVP 行把"全队战绩"压成"一个英雄叙事钩子" —— 玩家退出战斗时记住的是"那把白银骑士这把把对面坦克砍翻了"，不是一堆抽象数字。
+
+#### 视觉对比
+
+```
+v0.0.12 / v0.0.13                 v0.0.14（新增 MVP 行）
+─────────────────────             ─────────────────────────────────
+       Allies · Enemies                  Allies · Enemies
+Duration       12s                Duration       12s
+Survivors  5 / 5 · 0 / 5          Survivors  5 / 5 · 0 / 5
+Casualties 0 / 5 · 5 / 5          Casualties 0 / 5 · 5 / 5
+Kills         5 · 0               Kills         5 · 0
+Damage Dealt 979 · 554            Damage Dealt 979 · 554
+Damage Taken 554 · 979            Damage Taken 554 · 979
+                                  ┌─────────────────────────┐
+                                  │ [60×60]   MVP            │ ← 新增
+[Restart]  [Back to Menu]         │ Avatar  Silver Knight    │
+                                  │         K 1 · D 293 · T 388 │
+                                  └─────────────────────────┘
+                                  [Restart]  [Back to Menu]
+```
+
+#### 模块 A — `BattleMvpScorer` 新增 helper class（RefCounted + static）
+
+`scripts/ui/battle_mvp_scorer.gd`（新建，~153 行含注释，本版唯一新增 GDScript 类）。沿用 v0.0.13 BattleHudTopBar 同款模式：RefCounted + 全 static 方法 + 不引入 SceneTree 依赖，让单测纯函数化（17 case 跑 0 ms）。
+
+| 静态方法 | 输入 | 输出 |
+|---|---|---|
+| `compute_score(kills, dmg_dealt, dmg_taken, alive)` | (3, 240, 80, true) | 564.0（= 3×100 + 240 + 80×0.3） |
+| `compute_score(...)` | 同上但 alive=false | 540.0（dmg_taken 不计） |
+| `pick_mvp(per_unit_stats: Dict, faction_filter: int)` | 全员 stats Dict | 最高分 entry（含 `score` 字段）；空 Dict 表示无候选 |
+| `format_mvp_microline(kills, dmg_dealt, dmg_taken)` | (3, 240, 80) | `"K 3 · D 240 · T 80"` |
+
+外加 3 个 const 权重：`W_KILL=100.0` / `W_DMG_DEALT=1.0` / `W_DMG_TAKEN_ALIVE=0.3`。
+
+#### 模块 B — MVP 计分公式（含设计 rationale）
+
+`score = kills × 100 + dmg_dealt × 1.0 + (dmg_taken if alive else 0) × 0.3`
+
+**3 个权重的设计原因：**
+
+| 权重 | 数值 | 设计逻辑 |
+|---|---|---|
+| `W_KILL` | 100.0 | 杀掉一单位 ≈ 造成 100 伤 + 移除一个未来伤害源（复利收益），所以远高于线性伤害；用 100 而非 50 是为了让"高击杀低输出"的刺客角色（远未来的兵种）有机会拿 MVP |
+| `W_DMG_DEALT` | 1.0 | 线性，让高伤法师（softener）也能 carry —— 砍 800 血没杀到的法师 vs. 1 kill 200 dmg 的剑士，前者 800 分高于后者 300 分，奖励"实质伤害贡献" |
+| `W_DMG_TAKEN_ALIVE` | 0.3 + alive 门槛 | 让坦克 MVP 成立（"白银骑士吃了 800 血还站着"），但**死了的坦克不算** —— 否则前线肉盾每仗必拿 MVP，封堵这条退路是关键设计决策。0.3 倍率约等于"承伤 1000 = 输出 300"，即坦克要承担相当于法师 3× 的伤才追平 |
+
+**Tiebreak 顺序**（确保同一战局回放总是选出同一个 MVP）：
+1. score 高者胜
+2. dmg_dealt 高者胜
+3. kills 高者胜
+4. instance_id 字典序大者胜（绝对最后保险）
+
+**零贡献抑制**：`kills <= 0 && dmg_dealt <= 0 && (!alive || dmg_taken <= 0)` 的单位被显式跳过；如果全队都没动手（极端 edge case：玩家秒投降、敌方瞬死），`pick_mvp` 返回 `{}`，BattleResultPanel 把整行隐藏，**绝不显示 "MVP: 无名 0/0/0"**。
+
+#### 模块 C — `BattleScene` per-unit stats 累加器
+
+`scripts/battle/battle_scene.gd` 既有的 `_friendly_kills` / `_dmg_dealt_to_enemy` 等阵营聚合数字保留不动（v0.0.12 dual 列还在用）；新增并行的 per-unit 累加器：
+
+1. **`_per_unit_stats: Dictionary`**：key = `str(unit.get_instance_id())`（不用 unit_id 是因为同一种单位可能 spawn 多个 —— 两个 Silver Knight 必须能各自记账）。Value 是 BattleMvpScorer.pick_mvp 期望的完整 entry shape。
+2. **`_init_per_unit_stats(unit, faction)`**：在 `_start_battle` 内 `_spawn_one` 成功后立刻调（不依赖 EventBus.unit_spawned 时序），快照单位身份（unit_id / display_name / race / faction）—— 故意预存，因为单位 4 阶段 corpse fade 期间会 queue_free，end-of-battle 再读 unit.data 可能拿不到。
+3. **`_on_unit_damaged(unit, amount, source)`**：在原阵营聚合逻辑之后，给 `victim_key` 的 `dmg_taken` 加 amount，给 `source_key` 的 `dmg_dealt` 加 amount（source 可能为 null —— DOT / 状态杀伤 / projectile-after-source-died，guard `is_instance_valid`）。
+4. **`_on_unit_died(unit, killer)`**：原本 `_killer` 用 `_` 前缀不读，改成 `killer` 实读 → 给 killer_key 的 `kills` +1；同时给 victim_key 的 `alive=false`。
+5. **`_finish_battle` 中 alive sync**：MVP 行只看我方，但仍存活的单位从未触发 `_on_unit_died`，其 `alive` 字段保持初始 true 即正确；防御性地 walk 一遍 `_friendly_units`，对已 queue_free / `!is_alive()` 的清掉 alive，再把 `BattleMvpScorer.pick_mvp(_per_unit_stats, FRIENDLY)` 结果塞进 stats Dict 的 `mvp` 字段（与 v0.0.12 stats payload 完全向后兼容 —— 老消费者忽略 mvp 字段即可）。
+
+#### 模块 D — `BattleResultPanel` MVP badge 渲染
+
+`scripts/ui/battle_result_panel.gd`：
+
+1. **新增 4 个节点引用** + 1 个 `_build_mvp_row(parent)`：HBoxContainer（居中、separation=16）→ 60×60 TextureRect (avatar, KEEP_ASPECT_CENTERED) + VBox（"MVP" tag + 名字 Label + microline Label）。整行**默认 visible=false**，只在 mvp dict 非空时翻 true，避免没 MVP 时空塞一片占位 spacer。
+2. **`_populate_mvp_row(mvp: Dictionary)`**：核心入口。空 dict → 隐藏行 + 清掉 name/microline/avatar 状态（防止"上一仗有 MVP，下一仗没人但残留前次内容"）。非空 dict → 写 display_name 进 name label、调 `BattleMvpScorer.format_mvp_microline` 写 microline、调 `_resolve_mvp_avatar_texture(mvp)` 取头像。
+3. **`_resolve_mvp_avatar_texture`**：路径约定 `art/units/<race_lower>/<unit_id>_idle_0.png` 优先（v0.0.3 多帧 idle 序列），fallback `<unit_id>_idle.png`（v0.0.7 起所有人族单位都 ship 这个无后缀版本）。两者都不存在返回 null —— 行依然展示，只是 avatar 槽透明。这个降级路径是刻意的：玩家应该看到名字 + 战绩，**不能因 art pipeline 临时缺失而把整个 MVP 信息阻断**。
+4. **`get_mvp_display()` 测试 inspector**：返回 `{visible, name, microline, has_avatar}` 4 字段 Dict，让单测断言不需要 traverse SceneTree。
+
+#### 模块 E — 配色：暖金 + 冷灰反差
+
+| 元素 | 颜色 | 字号 | 设计意图 |
+|---|---|---|---|
+| MVP tag | 暖金 `(0.96, 0.85, 0.30)` modulate α=0.85 | 22pt | 让"MVP"二字成为眼睛第一停留点（v0.0.13 的 4× 警示橙姊妹色，但更冷调以区分） |
+| Name label | 同暖金 | 30pt | 名字与 tag 共享色调，整体"金色英雄牌" |
+| Microline | 冷灰 `(0.78, 0.82, 0.88)` | 22pt | 数据是辅助信息，刻意低饱和、低对比，避免抢戏 |
+
+避免直接复用 SpeedLabel 的紫/橙 —— 那俩色已和"速度档位"建立映射，复用会让玩家产生语义冲突。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+#### 代码 / 测试
+
+| 文件 | 类型 | 说明 |
+|---|---|---|
+| `scripts/ui/battle_mvp_scorer.gd` | **新建** | RefCounted + 4 static 方法（compute_score / pick_mvp / format_mvp_microline）+ 3 const 权重。153 行含详细 doc 注释 |
+| `scripts/battle/battle_scene.gd` | 改动 | +`_per_unit_stats: Dictionary`、+`_init_per_unit_stats(unit, faction)`、`_start_battle` 末尾 reset + 每 spawn 一调；`_on_unit_died` 改读 killer 累加 kills + 标 alive=false；`_on_unit_damaged` 改读 source 累加 dmg_dealt/dmg_taken；`_finish_battle` alive sync + 调 pick_mvp 塞 stats["mvp"] |
+| `scripts/ui/battle_result_panel.gd` | 改动 | +4 节点字段 (`_mvp_row` / `_mvp_avatar` / `_mvp_name_label` / `_mvp_microline_label`)、`_build_mvp_row(parent)`、`_populate_mvp_row(mvp)`、`_resolve_mvp_avatar_texture(mvp)`、`get_mvp_display()` 测试 inspector；`_populate_stats` 末尾调 `_populate_mvp_row` |
+| `tests/unit/test_battle_mvp_scorer.gd` | **新建** | 17 个 case：4 个 `compute_score`（基础 + alive 门槛 + 负值 clamp + 0 输入）、9 个 `pick_mvp`（空 dict / 单候选 / 无 friendly / 高分胜 / 高输出胜 / 死坦克不胜活法师 / 0 贡献返回空 / instance_id tiebreak / 有敌方但 filter 排除）、3 个 `format_mvp_microline`、1 个 const 权重锁定 |
+| `tests/unit/test_battle_result_panel.gd` | 改动 | 现有 13 case 不变，新增 6 个 MVP case：no-mvp-key 隐藏、empty-dict 隐藏、name+microline 渲染、avatar 解析（h5_silver_knight）、avatar fallback null（unknown unit_id）、repopulate 替换 |
+
+测试总数：**428 → 451**（+23）3 轮稳定全过。Asserts +110 至 3133。
+
+#### 验收资源
+
+`build/v014_mvp_*.png`（17 张，由 `tools/visual_qa/milestone_capture.gd --tag=v014_mvp --scene=res://scenes/test_battles/standard_5v5.tscn` 生成）。其中 `v014_mvp_battle_end_victory_steady.png` 经 Vision QA（gemini-2.5-flash）验证：
+
+- 标题 "VICTORY!" 绿色 ✓
+- 7 行 grid（1 header + 6 stats）全部正确：Duration 12s / Survivors 5 / 5 · 0 / 5 / Casualties 0 / 5 · 5 / 5 / Kills 5 · 0 / Damage Dealt 979 · 554 / Damage Taken 554 · 979 ✓
+- **MVP 行显示**：tag "MVP" + 60×60 头像（mounted knight blue/silver armor on brown horse，正是 h5_silver_knight_idle.png）+ 名字 "Silver Knight" + microline `K 1 · D 293 · T 388` ✓
+- Restart / Back to Menu 按钮 ✓
+
+实战 stats payload：MVP=Silver Knight, score=509.4 (= 1×100 + 293 + 388×0.3) — 击杀 1 但承伤 388 + alive=true 让坦克角色赢过同队但伤更高的法师，符合预期权重表现。
+
+#### 文档
+
+- `RELEASE_NOTES.md`：本章节
+- `docs/10-development-plan/task-backlog.md`：T122-C 入表
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+主菜单 → "Standard (5v5)" / "Mini (3v3)" / "Hero (8v8)" 任一开战 → 战至胜负 → BattleResultPanel 弹出后：
+
+- **看到 MVP Badge**：stats 网格下方多一行 "MVP" 标签 + 头像 + 名字 + K/D/T microline，告诉玩家"这把谁是英雄"；
+- **MVP 选取符合直觉**：实战中坦克吃伤多但击杀低 vs. 法师击杀多但站位安全的对比，权重让前者倾向赢出（`alive` 门槛 + dmg_taken×0.3），符合 RPG 玩家心智模型；
+- **玩家秒投降的 edge case**：即使全员零贡献，面板正常渲染 6 行 stats，MVP 行**整行隐藏**（不会出现 "MVP: 无名 K 0 · D 0 · T 0"）；
+- **重玩同关 MVP 重置**：Restart → BattleScene `_per_unit_stats = {}` 重置 → 新一仗 MVP 重新选取，无残留。
+
+操作差异 vs. v0.0.13：仅结算面板多 1 行 MVP 信息，其余无变化（顶栏 / SpeedPanel / 战斗逻辑全部不动）。
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+| 占位 | 现状 | 计划替换 |
+|---|---|---|
+| Avatar 取 idle 帧 0 | `art/units/<race>/<unit_id>_idle{,_0}.png`，与战斗中实时 idle 一致 | 未来若有"英雄立绘"专用资源（半身像 / 概念稿），改 `UnitData.icon` 字段优先；目前所有单位 icon 字段未填，先不依赖 |
+| MVP 权重写死在 const | `W_KILL=100, W_DMG_DEALT=1, W_DMG_TAKEN_ALIVE=0.3` | M3 平衡阶段开放给设计调，移到 `data/balance/mvp_weights.tres` |
+| 仅我方 MVP，无敌方 | `pick_mvp(_, FRIENDLY)` | 后续若加 PVP 复盘 / 录像观战，可以加 "Enemy Standout" 行（同公式，filter=ENEMY） |
+| Microline 仅 K/D/T 三项 | 击杀 / 输出 / 承伤 | 若后续兵种加治疗 / 召唤等独特统计，需扩 microline 到 4-5 字段（要重做布局） |
+| 暖金/冷灰配色未走主题 | inline `add_theme_color_override` | 同 v0.0.13 SpeedLabel：M3 主题系统统一抽 |
+| `display_name` 写死英文 ("Silver Knight") | UnitData.display_name 字段当前是英文 | M3 i18n 时 tr() 化 |
+
+---
+
+### 5. 下一个版本计划做什么？
+
+候选（按优先级）：
+
+- **T122-D**：MVP 行加"亮点动画" —— 入场时头像微弹 + tag 闪一下金光，强化"英雄时刻"叙事钩子（pure UI 改 BattleResultPanel）。
+- **T120-E**：HUD 顶栏 hover/tooltip —— 鼠标悬停 ⚔ KillsLabel 时浮出击杀分布小气泡（pure UI，battle_scene.gd 0 改动）。
+- **T140 / T121**：选中轮廓 + 战术指令面板 —— 等另一会话 unit_base.gd 改动落地。
+- **T130-B**：测试关变体（地形 obstacle / 伏击 / 援军） —— 需先扩 BattleScene 支持 mid-battle spawn。
+
+---
+
 ## v0.0.13 — HUD 速度倍率持续显示（T120-D）
 
 **交付日期**：2026-05-07
