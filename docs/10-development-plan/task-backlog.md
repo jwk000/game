@@ -56,6 +56,7 @@
 | T113-B 粒子 vfx（血溅 / 法术冲击 / 死亡尘云） | ⏸️ | - | 待美术线完成后接入 |
 | T120 战斗 HUD（单位选中信息面板） | ✅ | v0.0.8 | UnitSelector + UnitInfoPanel + 19 单测 |
 | T120-B HUD 顶栏增强（kills + duration + status fix） | ✅ | v0.0.11 | BattleHudTopBar + KillsLabel + DurationLabel + 13 单测 + v0.0.9 StatusLabel bug fix |
+| T120-D HUD 速度倍率持续显示 | ✅ | v0.0.13 | SpeedLabel + build_speed_text/classify_speed_color helper（4 档色彩 0.5×青/1+2紫/4橙/pause灰）+ 三 EventBus 信号订阅 + 11 新单测 |
 | T121 战术指令面板 | ⏸️ | - | 依赖 T120 |
 | T122 战斗结算界面 | ✅ | v0.0.9 | BattleResultPanel + 6 stats + EventBus 自动驱动 + 11 单测 |
 | T122-B 结算面板分阵营详情列 | ✅ | v0.0.12 | header row "Allies · Enemies" + 5 dual formatter（双值 ` · ` 分隔，敌方数据复用 v0.0.9 stats dict）+ 单边独立降级 "—" + 2 新单测 |
@@ -63,7 +64,7 @@
 | T130 三张测试关 | ✅ | v0.0.10 | SQUAD_PRESETS + 3 inherited .tscn + MainMenu 重做 + 8 单测 |
 | T131-T132 Quality Gate | ⏸️ | - | 调优 + 验收（依赖 T130 玩家盲测） |
 
-**测试覆盖**：417 GUT 单元测试通过（v0.0.12）。
+**测试覆盖**：428 GUT 单元测试通过（v0.0.13）。
 
 **已交付版本**：
 - v0.0.1（commit `69556e7`）：M0 完整 + M1 部分（寻路 + 数据 + APK + 真机）
@@ -75,6 +76,7 @@
 - v0.0.10（commit `7ec7fec`）：T130 三张测试关（SQUAD_PRESETS + 3 inherited .tscn + MainMenu 3 进关 + 8 新单测）
 - v0.0.11（commit `211a803`）：T120-B HUD 顶栏 kills+duration（BattleHudTopBar + KillsLabel + DurationLabel + 13 新单测 + v0.0.9 StatusLabel 残值 bug fix）
 - v0.0.12（commit `af587cb`）：T122-B 战斗结算面板分阵营详情列（header row + 5 dual formatter + 单边独立降级 "—" + 2 新单测）
+- v0.0.13（commit 待回填）：T120-D HUD 速度倍率持续显示（SpeedLabel + 4 档色彩语义 + 三 EventBus 信号订阅 + 11 新单测）
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 

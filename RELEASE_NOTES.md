@@ -11,6 +11,145 @@
 
 ---
 
+## v0.0.13 — HUD 速度倍率持续显示（T120-D）
+
+**交付日期**：2026-05-07
+**对应里程碑**：M1 T120-D（HUD 顶栏 enhancement，T120 系列第 4 个小版本）
+**Git HEAD**：（待 commit 回填）
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：在战斗顶栏右侧加一块持续显示当前速度倍率（或暂停态）的"⏱"标签，把 SpeedPanel 控制 与 顶栏状态展示 配成一对。** v0.0.8 SpeedPanel 已经能让玩家用键盘 1/2/3/4 或屏幕按钮切到 0.5× / 1× / 2× / 4×，但是 SpeedPanel 在屏幕底部、按一下就脱手，玩家视线回到战场后**没有任何持续的"我现在开了几倍速"提示**。v0.0.11 playtests 反复出现"诶刚才那场怎么 3 秒结束的？哦我开了 4× 没切回去"。本版加 SpeedLabel：常驻顶栏，0.5× 冷青、1×/2× 暖紫、4× 警示橙、暂停灰，玩家眼皮一抬就知道当前快进档。
+
+#### 视觉对比
+
+```
+v0.0.11 / v0.0.12（5 元素）             v0.0.13（6 元素）
+─────────────────────────              ──────────────────────────────────
+🟦5/5  ⚔ 0:0  STATUS  00:00  🟥5/5     🟦5/5  ⚔ 0:0  STATUS  00:00  ⏱ 1×  🟥5/5
+                                                                    新增
+```
+
+#### 模块 A — `BattleHudTopBar` 新增 2 个 static helper
+
+`scripts/ui/battle_hud_top_bar.gd` 新增（class_name 不变，依然 RefCounted + 全 static）：
+
+| 静态方法 | 输入 | 输出 |
+|---|---|---|
+| `build_speed_text(speed: float, is_paused: bool)` | (1.0, false) / (4.0, false) / (0.5, false) / (2.0, true) / (1.7, false) / (NAN, false) | "⏱ 1×" / "⏱ 4×" / "⏱ 0.5×" / "⏸"（pause 覆写）/ "⏱ 2×"（snap）/ "⏱ 1×"（safe default） |
+| `classify_speed_color(speed: float, is_paused: bool)` | 同上 | Color(.60,.63,.66)灰 / Color(1,.70,.28)橙 / Color(.60,.85,.90)青 / Color(.78,.66,.90)紫 |
+
+外加一个内部 helper `_snap_speed_tier(speed)` 镜像 TimeManager._snap_to_index 的 4 档 snap 逻辑（`[0.5, 1, 2, 4]`），但**不引入 TimeManager 依赖**，让单测纯函数化（无 SceneTree）。
+
+#### 模块 B — 4 档色彩语义
+
+| 档位 | 颜色 | 含义 |
+|---|---|---|
+| 暂停 | 灰 `(0.60, 0.63, 0.66)` | 世界停摆，刻意低对比度 |
+| 0.5× | 冷青 `(0.60, 0.85, 0.90)` | 慢动作，冷感 |
+| 1× / 2× | 暖紫 `(0.78, 0.66, 0.90)` | "正常节奏"两档共享一种色，玩家在 1↔2 切换时颜色不闪烁 |
+| 4× | 警示橙 `(1.00, 0.70, 0.28)` | **本功能存在的核心理由**：高饱和橙跳出深色顶栏，让玩家不会忘记自己在飙速 |
+
+设计原则：颜色只在跨"语义边界"切换时变化（暂停 / 慢 / 普通 / 警示），同语义内部（1×↔2×）保持稳定，避免视觉噪音。
+
+#### 模块 C — TopBar 节点扩展（5 → 6 元素）
+
+`scenes/battle/battle_scene.tscn` 的 `HUD/TopBar/HBox` 从 5 元素扩成 6 元素，按从左到右顺序：
+
+```
+🟦 FriendlyCount  ⚔ KillsLabel  STATUS  Duration  ⏱ SpeedLabel  🟥 EnemyCount
+（蓝玩家）        （击杀计数）   （状态）  （MM:SS） （倍率/暂停）   （红敌方）
+```
+
+- **SpeedLabel**：32pt（与 Kills/Status/Duration 一致），custom_minimum_size = (140, 0)，居中对齐。初始 inline color = 暖紫 `(0.78, 0.66, 0.90)`，文本 `⏱ 1×`，以便 .tscn 单独打开预览时也"看上去正常"。运行时 `_refresh_speed_label` 通过 `add_theme_color_override("font_color", ...)` 覆盖颜色，每次 EventBus 信号到来时同步。
+- 现有 5 元素位置 / 字号 / 颜色 / 文本格式全部保持，**回归零风险**。
+
+#### 模块 D — BattleScene 三信号订阅 + 单一 refresh 入口
+
+`scripts/battle/battle_scene.gd`：
+
+1. **`@onready var _speed_label`**：`get_node_or_null` 防卫式绑（同 v0.0.11 KillsLabel/DurationLabel forward-compat 风格）。
+2. **`_refresh_speed_label()`**：单一 repaint 入口，**读 TimeManager 实时状态**（不信任 signal payload）—— `tm.get_speed()` + `tm.is_paused()` → 调 BattleHudTopBar 两个 helper → 同时更新 text 和 font_color。该入口在三处被调：
+   - `_ready` 末尾初始 paint（保证战斗未开打前 SpeedLabel 已显示 1×）
+   - `_update_hud()` 末尾（保证 Restart 后顶栏重建时也同步）
+   - 三个 EventBus 回调
+3. **三个 EventBus 信号 connect**：`battle_speed_changed`(float) → `_on_speed_changed(_arg)`；`battle_paused`/`battle_resumed`(无参) → `_on_speed_or_pause_changed()`。**两个 callback 函数体都只调 `_refresh_speed_label()`**，故意做拆分而非 lambda：拆开后 `_exit_tree` 能干净 disconnect 三个 signal。
+4. **`_exit_tree` 加 3 行 disconnect**：与 v0.0.8 TimeManager.reset() 同段，同样防 autoload 信号泄漏到 menu 场景。
+
+#### 模块 E — 与 v0.0.8 SpeedPanel 的关系
+
+SpeedPanel 是 *控制*（按钮接受输入 → 调 TimeManager.set_speed_index），SpeedLabel 是 *状态*（订阅 EventBus → 读 TimeManager.get_speed）。两者**不直接通信**，都通过 TimeManager + EventBus 中介，符合 v0.0.8 既定的"TimeManager 拥有 Engine.time_scale 单一权威"原则。SpeedPanel 内部按键按下、键盘 1/2/3/4 按下、 程序化 set_speed_index 调用，三条路径**任何一条**触发 EventBus.battle_speed_changed，SpeedLabel 都会同步刷新。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+#### 代码 / 测试
+
+| 文件 | 类型 | 说明 |
+|---|---|---|
+| `scripts/ui/battle_hud_top_bar.gd` | 改动 | 新增 `build_speed_text` / `classify_speed_color` / `_snap_speed_tier` 三个 static 方法（共 ~75 行含注释）；现有 3 方法不变 |
+| `scenes/battle/battle_scene.tscn` | 改动 | HBox 内增加 SpeedLabel 节点（DurationLabel 后、EnemyCount 前） |
+| `scripts/battle/battle_scene.gd` | 改动 | +`_speed_label` @onready 绑、`_ready` 末尾 connect 3 EventBus signal + 初始 paint、`_exit_tree` disconnect 3 signal、新方法 `_refresh_speed_label` / `_on_speed_changed` / `_on_speed_or_pause_changed`、`_update_hud` 末尾追加 `_refresh_speed_label()` |
+| `tests/unit/test_battle_hud_top_bar.gd` | 改动 | 现有 13 case 不变，新增 11 case：5 个 `build_speed_text`（pause / 0.5× / int tiers / snap / invalid 防御）+ 6 个 `classify_speed_color`（pause 灰 / 0.5 青 / 1+2 共享紫 / 4 橙 / pause 覆写 / invalid 防御） |
+
+测试总数：**417 → 428**（+11）3 轮稳定全过。Asserts 3069 → 3101（+32）。
+
+#### 验收资源
+
+`build/v013_*.png`（17 张，由 `tools/visual_qa/milestone_capture.gd --tag=v013_speed --scene=res://scenes/test_battles/standard_5v5.tscn` 生成）。其中 `v013_speed_ui_demo_speed_4x.png` Vision QA 验证：
+
+- 顶栏 6 元素从左到右：🟦 5/5 → ⚔ 0:0 → FIGHTING → 00:05 → ⏱ 4× → 🟥 5/5 ✓
+- 4× 标签呈现 "gold/橙" 警示色（视觉上跳出深色 TopBar 背景）✓
+- pause 帧：⏸ 单字符 + 灰色 ✓
+- 0.5× / 1× / 2× / 4× / pause / resume 切换帧均落 disk
+
+像素采样验证：1× 帧 SpeedLabel 区域确认含 `RGB(199,168,230)` 紫色像素 = `Color(0.78, 0.66, 0.90)` × 255，与 `classify_speed_color(1.0, false)` 数学结果完全一致。
+
+#### 文档
+
+- `RELEASE_NOTES.md`：本章节
+- `docs/10-development-plan/task-backlog.md`：T120-D 入表
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+主菜单 → 任一战 → 进战后：
+
+- **持续看到当前速度倍率**：顶栏右侧 `⏱ 1×`（默认），按键盘 `1/2/3/4` 切档时实时刷新成 `⏱ 0.5×` / `⏱ 1×` / `⏱ 2×` / `⏱ 4×`，颜色同步从青 → 紫 → 紫 → 橙；
+- **暂停/恢复时显示态**：按 `SPACE` → 标签变 `⏸` 灰色；再按 → 恢复到之前的速度档位 + 对应颜色；
+- **Restart 后重置回 1×**：BattleScene._exit_tree 调 TimeManager.reset()，新场景 _ready 重新 paint 成 `⏱ 1×` 紫色；
+- **战斗结束后保留**：BattleResultPanel 弹出后 SpeedLabel 仍显示当前 TimeManager 状态（通常是 1×），玩家点 Restart 也是从 1× 开始。
+
+操作差异 vs. v0.0.12：仅顶栏多 1 个标签、无新交互。
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+| 占位 | 现状 | 计划替换 |
+|---|---|---|
+| 颜色硬编码 4 档 | 直接写 RGB 数值 | 后续若做主题系统（M3 i18n + skin），抽到 Theme resource |
+| 4× 警示色仅靠颜色，无动效 | 静态色 | 极致方案：4× 时给 SpeedLabel 加微弱呼吸缩放 / 边框脉冲，但需先看真机播放是否过分干扰；先观察一段时间 |
+| `⏱` / `⏸` 字形依赖 Godot 默认字体 fallback | Honor 80 上验证可显示 | M3 自定义字体集成时把这两个字符明确加入字体 atlas |
+| 速度档位写死 4 档 | TimeManager.ALLOWED_SPEEDS = [0.5,1,2,4] | 若加 0.25× / 8× 极端档位，需同步更新 `_snap_speed_tier` 内部 const 数组（重复定义） |
+
+---
+
+### 5. 下一个版本计划做什么？
+
+候选（按优先级）：
+
+- **T122-C**：BattleResultPanel 加 "MVP Unit" 行（贡献度最高的我方单位 + 头像 / 名字 / 击杀数 / 输出 / 承伤），需 BattleScene 加 per-unit 累计 stats（中等深度改动 battle_scene.gd）。
+- **T120-E**：HUD 顶栏 hover/tooltip —— 鼠标悬停 ⚔ KillsLabel 时浮出"我方击杀分布 / 敌方击杀分布"小气泡（pure UI，battle_scene.gd 0 改动）。
+- **T140 / T121**：选中轮廓 + 战术指令面板 —— 等另一会话 unit_base.gd 改动落地。
+- **T130-B**：测试关变体（地形 obstacle / 伏击 / 援军） —— 需先扩 BattleScene 支持 mid-battle spawn。
+
+---
+
 ## v0.0.12 — 战斗结算面板 T122-B：分阵营详情列
 
 **交付日期**：2026-05-07
