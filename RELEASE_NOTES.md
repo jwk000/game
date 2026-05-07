@@ -15,7 +15,7 @@
 
 **交付日期**：2026-05-07
 **对应里程碑**：M1 T122-D（BattleResultPanel polish，T122 系列第 4 个小版本）
-**Git HEAD**：待 backfill
+**Git HEAD**：`40f7533`
 
 ---
 
