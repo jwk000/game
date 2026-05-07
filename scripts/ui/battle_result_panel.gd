@@ -55,6 +55,14 @@ class_name BattleResultPanel
 ##   in-flight tween before starting a new one to avoid overlap. See
 ##   _animate_mvp_entrance for sequencing details.
 ##
+## v0.0.16 T122-F — outcome-aware variant. The above sequence is the
+## VICTORY path; defeat takes a sober alternate route:
+##   delay (0.30s, same anchor) → scale 0.85→1.0 + alpha 0→1 pop-in
+##   (0.40s, TRANS_QUAD no overshoot) → no flash. Tag color is
+##   silver-blue at rest instead of warm gold. Total ~0.70s. The
+##   outcome is read off `_last_result` so callers don't have to
+##   thread it through every helper.
+##
 ## ─── Signals ─────────────────────────────────────────────────────────
 ## restart_pressed → BattleScene reloads the scene
 ## back_pressed    → BattleScene returns to main menu
@@ -335,6 +343,10 @@ func _populate_mvp_row(mvp: Dictionary) -> void:
 		kills, dmg_dealt, dmg_taken
 	)
 	_mvp_avatar.texture = _resolve_mvp_avatar_texture(mvp)
+	# v0.0.16 T122-F — paint outcome-aware tag/name colors before the
+	# entrance animation runs, so the very first rendered frame shows
+	# the correct silver-vs-gold palette.
+	_apply_outcome_palette()
 	_mvp_row.visible = true
 	_animate_mvp_entrance()
 
@@ -405,17 +417,94 @@ const MVP_ANIM_TOTAL_S: float = MVP_ANIM_DELAY_S \
 const COLOR_MVP_FLASH_PEAK: Color = Color(1.0, 1.0, 1.0, 1.0)
 const COLOR_MVP_TAG_REST: Color = Color(1, 1, 1, 0.85)
 
+# v0.0.16 T122-F — defeat-tone constants.
+##
+## The defeat path keeps the same Stage 0 delay so the rhythm anchor
+## ("MVP arrives 0.30s after the panel resolves") is identical between
+## victory and defeat. Everything else is sober:
+##   - Slower pop-in (0.40s vs. 0.25s) so the entrance doesn't feel
+##     punchy.
+##   - Less aggressive start scale (0.85 vs. 0.6) so there's no big
+##     "bounce in" — the row eases in from already-near-full size.
+##   - TRANS_QUAD instead of TRANS_BACK (no overshoot) — overshoot
+##     reads as celebratory; smooth ease-out reads as resigned.
+##   - No Stage 2 flash. Defeat shouldn't have spotlights.
+##   - Silver-blue tag rest color (matches microline tone) instead of
+##     the warm gold reserved for victory.
+const MVP_ANIM_DEFEAT_POPIN_DURATION_S: float = 0.40
+const MVP_ANIM_DEFEAT_POPIN_START_SCALE: Vector2 = Vector2(0.85, 0.85)
+const MVP_ANIM_DEFEAT_TOTAL_S: float = MVP_ANIM_DELAY_S \
+		+ MVP_ANIM_DEFEAT_POPIN_DURATION_S
+## Silver-blue, slightly transparent so it sits one tier below the
+## name (which uses the bright gold/silver depending on outcome). This
+## particular RGB matches COLOR_MVP_MICROLINE so the tag and microline
+## form a tonal pair on defeat.
+const COLOR_MVP_TAG_DEFEAT_REST: Color = Color(0.78, 0.82, 0.88, 0.85)
+## v0.0.16 T122-F — defeat-tone font color overrides for the tag and
+## name labels. Modulate alone can only multiply the existing gold
+## font_color, so to actually swap the rendered color we have to
+## replace the theme color override on the labels themselves. The
+## RGB values below match the rest modulate above (alpha is not
+## meaningful for font_color theme overrides).
+const COLOR_MVP_TAG_DEFEAT_FONT: Color = Color(0.85, 0.88, 0.93)
+const COLOR_MVP_NAME_DEFEAT_FONT: Color = Color(0.88, 0.91, 0.95)
+
+
+## True when the most recent show_result was for a victory outcome.
+## Used by the animation pipeline to pick between the celebratory and
+## sober variants. Defaults to true so panels constructed and rendered
+## without ever calling show_result (defensive — shouldn't happen in
+## production but matters for previewing the .tscn) keep the gold
+## look players have learned to associate with the MVP row.
+func _is_victory_outcome() -> bool:
+	return _last_result != "defeat"
+
+
+## v0.0.16 T122-F — repaint the tag + name font_color theme overrides
+## to match the current outcome. Called from _populate_mvp_row before
+## the entrance animation runs so the resting color is correct from
+## the very first rendered frame.
+##
+## Why we override font_color here instead of just tinting via
+## modulate: modulate is multiplicative — modulating gold (0.96, 0.85,
+## 0.30) text by silver (0.78, 0.82, 0.88) yields a muddied yellow,
+## not actual silver. The only way to render true silver text is to
+## replace the underlying font_color, which is what theme overrides
+## do directly.
+func _apply_outcome_palette() -> void:
+	if _mvp_tag_label != null:
+		var tag_color: Color = COLOR_MVP_NAME if _is_victory_outcome() \
+				else COLOR_MVP_TAG_DEFEAT_FONT
+		_mvp_tag_label.add_theme_color_override("font_color", tag_color)
+	if _mvp_name_label != null:
+		var name_color: Color = COLOR_MVP_NAME if _is_victory_outcome() \
+				else COLOR_MVP_NAME_DEFEAT_FONT
+		_mvp_name_label.add_theme_color_override("font_color", name_color)
+
 
 ## Reset transient animation properties (modulate / scale / pivot) on
 ## the MVP row + tag back to their resting values. Called both before
 ## starting a new animation (so we always start from a clean baseline,
 ## even if a prior tween was killed mid-flight) and on the hide path.
+##
+## v0.0.16 T122-F — tag rest color is outcome-aware: gold on victory,
+## silver-blue on defeat. The row's modulate / scale resting values
+## are the same on both paths.
 func _reset_mvp_anim_props() -> void:
 	if _mvp_row != null:
 		_mvp_row.scale = MVP_ANIM_POPIN_END_SCALE
 		_mvp_row.modulate = Color(1, 1, 1, 1)
 	if _mvp_tag_label != null:
-		_mvp_tag_label.modulate = COLOR_MVP_TAG_REST
+		_mvp_tag_label.modulate = _mvp_tag_rest_color()
+
+
+## Pick the tag's resting modulate based on the current outcome.
+## Defeat path swaps gold for silver-blue so the row reads as a
+## quiet acknowledgement rather than a coronation.
+func _mvp_tag_rest_color() -> Color:
+	if _is_victory_outcome():
+		return COLOR_MVP_TAG_REST
+	return COLOR_MVP_TAG_DEFEAT_REST
 
 
 ## Kill the in-flight entrance tween if one exists. Idempotent — safe
@@ -445,11 +534,16 @@ func _center_mvp_pivot() -> void:
 	_mvp_row.pivot_offset = s * 0.5
 
 
-## Drive the three-stage entrance animation. Always kills any prior
-## tween (caller did the same defensively, but we double-up so this
-## helper is safe to call from anywhere). Headless safe — Tween
-## doesn't require a viewport, only a SceneTree, which add_child_autofree
-## already provides in tests.
+## Drive the entrance animation. Always kills any prior tween (caller
+## did the same defensively, but we double-up so this helper is safe
+## to call from anywhere). Headless safe — Tween doesn't require a
+## viewport, only a SceneTree, which add_child_autofree already
+## provides in tests.
+##
+## v0.0.16 T122-F — branches on _last_result. Victory uses the
+## punchy 3-stage sequence; defeat uses a sober 2-stage variant
+## (slower pop-in, no overshoot, no flash). The outcome-specific
+## constants are bundled at the top of the file.
 func _animate_mvp_entrance() -> void:
 	if _mvp_row == null or _mvp_tag_label == null:
 		return
@@ -458,9 +552,14 @@ func _animate_mvp_entrance() -> void:
 	# of stage 1 — guarantees the row state is deterministic regardless
 	# of what the previous show_result left behind.
 	_reset_mvp_anim_props()
-	_mvp_row.scale = MVP_ANIM_POPIN_START_SCALE
+	var is_victory: bool = _is_victory_outcome()
+	var start_scale: Vector2 = MVP_ANIM_POPIN_START_SCALE if is_victory \
+			else MVP_ANIM_DEFEAT_POPIN_START_SCALE
+	var popin_duration: float = MVP_ANIM_POPIN_DURATION_S if is_victory \
+			else MVP_ANIM_DEFEAT_POPIN_DURATION_S
+	_mvp_row.scale = start_scale
 	_mvp_row.modulate = Color(1, 1, 1, 0.0)
-	_mvp_tag_label.modulate = COLOR_MVP_TAG_REST
+	_mvp_tag_label.modulate = _mvp_tag_rest_color()
 	_center_mvp_pivot()
 
 	var tw := create_tween()
@@ -468,25 +567,35 @@ func _animate_mvp_entrance() -> void:
 	# Stage 0 → 1 boundary: hold for the panel-fade duration, then
 	# pop in the row.
 	tw.tween_interval(MVP_ANIM_DELAY_S)
-	tw.tween_property(
-		_mvp_row, "modulate:a", 1.0, MVP_ANIM_POPIN_DURATION_S
-	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	# Parallel scale on the same interval — set_parallel attaches the
-	# next tween to the previous one's start.
-	tw.parallel().tween_property(
-		_mvp_row, "scale", MVP_ANIM_POPIN_END_SCALE,
-		MVP_ANIM_POPIN_DURATION_S
-	).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	# Stage 2 — tag flash: gold → white halfway, then back to rest.
-	# Two half-duration tweens give a clean triangle without needing
-	# a custom easing curve.
-	var flash_half := MVP_ANIM_FLASH_DURATION_S * 0.5
-	tw.tween_property(
-		_mvp_tag_label, "modulate", COLOR_MVP_FLASH_PEAK, flash_half
-	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(
-		_mvp_tag_label, "modulate", COLOR_MVP_TAG_REST, flash_half
-	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if is_victory:
+		# Victory pop-in: TRANS_BACK overshoot + parallel scale.
+		tw.tween_property(
+			_mvp_row, "modulate:a", 1.0, popin_duration
+		).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(
+			_mvp_row, "scale", MVP_ANIM_POPIN_END_SCALE,
+			popin_duration
+		).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		# Stage 2 — tag flash: gold → white halfway, then back to rest.
+		# Two half-duration tweens give a clean triangle without needing
+		# a custom easing curve.
+		var flash_half := MVP_ANIM_FLASH_DURATION_S * 0.5
+		tw.tween_property(
+			_mvp_tag_label, "modulate", COLOR_MVP_FLASH_PEAK, flash_half
+		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(
+			_mvp_tag_label, "modulate", COLOR_MVP_TAG_REST, flash_half
+		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	else:
+		# Defeat pop-in: TRANS_QUAD smooth, no overshoot, no flash.
+		tw.tween_property(
+			_mvp_row, "modulate:a", 1.0, popin_duration
+		).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.parallel().tween_property(
+			_mvp_row, "scale", MVP_ANIM_POPIN_END_SCALE,
+			popin_duration
+		).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		# No Stage 2. Defeat ends here — tag stays at silver rest.
 
 
 ## v0.0.15 T122-D test helper: jump the entrance animation to its
@@ -588,6 +697,18 @@ func get_displayed_stats() -> Dictionary:
 ##   "row_scale":    Vector2    # current scale on _mvp_row
 ##   "tag_modulate": Color      # current modulate on _mvp_tag_label
 ##                              # (lets tests verify flash peak / rest)
+##
+## v0.0.16 T122-F adds:
+##   "is_victory":     bool   # true when last show_result was
+##                            # 'victory' (or never called); false
+##                            # for explicit 'defeat'.
+##   "tag_font_color": Color  # current font_color theme override on
+##                            # the tag (gold for victory, silver for
+##                            # defeat). This is the source of truth
+##                            # for "what color does the tag actually
+##                            # render as", not tag_modulate (which
+##                            # only tints the font_color).
+##   "name_font_color": Color # same for the unit-name label.
 func get_mvp_display() -> Dictionary:
 	var out: Dictionary = {
 		"visible": false,
@@ -598,6 +719,9 @@ func get_mvp_display() -> Dictionary:
 		"row_alpha": 1.0,
 		"row_scale": Vector2.ONE,
 		"tag_modulate": Color(1, 1, 1, 1),
+		"is_victory": true,
+		"tag_font_color": COLOR_MVP_NAME,
+		"name_font_color": COLOR_MVP_NAME,
 	}
 	if _mvp_row == null:
 		return out
@@ -606,13 +730,18 @@ func get_mvp_display() -> Dictionary:
 	out["row_scale"] = _mvp_row.scale
 	if _mvp_name_label != null:
 		out["name"] = _mvp_name_label.text
+		if _mvp_name_label.has_theme_color_override("font_color"):
+			out["name_font_color"] = _mvp_name_label.get_theme_color("font_color")
 	if _mvp_microline_label != null:
 		out["microline"] = _mvp_microline_label.text
 	if _mvp_avatar != null:
 		out["has_avatar"] = _mvp_avatar.texture != null
 	if _mvp_tag_label != null:
 		out["tag_modulate"] = _mvp_tag_label.modulate
+		if _mvp_tag_label.has_theme_color_override("font_color"):
+			out["tag_font_color"] = _mvp_tag_label.get_theme_color("font_color")
 	out["is_animating"] = _mvp_tween != null and _mvp_tween.is_valid()
+	out["is_victory"] = _is_victory_outcome()
 	return out
 
 

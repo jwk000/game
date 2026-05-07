@@ -17,6 +17,12 @@ extends SceneTree
 ## `--` is forwarded to OS.get_cmdline_user_args()):
 ##   --tag=v010_mini      Tag prefix for filenames (default: v010)
 ##   --scene=res://...    Scene to load (default: res://scenes/battle/battle_scene.tscn)
+##   --force-defeat       v0.0.16 T122-F: at frame 60 the script calls
+##                        BattleScene._finish_battle("defeat") directly
+##                        so the result panel renders the defeat-tone
+##                        MVP variant. Without this flag, all bundled
+##                        test battles end in friendly victory because
+##                        SQUAD_PRESETS were tuned that way.
 ##
 ## Example for v0.0.10 T130 cross-preset capture run:
 ##   godot --path . --script tools/visual_qa/milestone_capture.gd -- \
@@ -55,6 +61,17 @@ const DEFAULT_TAG := "v010"
 # without code edits.
 var VERSION_TAG: String = DEFAULT_TAG
 var scene_path: String = DEFAULT_SCENE_PATH
+# v0.0.16 T122-F — when true, force a defeat outcome part-way through
+# the battle. Used to capture defeat-tone MVP entrance variant for
+# Vision QA. We pick frame 600 (≈10 seconds in) so per-unit stats
+# already have meaningful damage/kill counts — STANDARD preset's
+# anchors are ±950px, so units take ~5-7 seconds to close to attack
+# range. Calling defeat earlier leaves the MVP row empty (no friendly
+# contribution to score), which would hide the row entirely and
+# defeat the purpose of the capture. The 4× speed demo at frame 394
+# helps push the battle along before the cutoff.
+var force_defeat: bool = false
+const FORCE_DEFEAT_AT_FRAME: int = 600
 
 var _pending: Array = []   # [[label, fire_at_frame], ...]
 var _finish_at_frame: int = -1
@@ -68,7 +85,10 @@ func _init() -> void:
 			VERSION_TAG = arg.substr("--tag=".length())
 		elif arg.begins_with("--scene="):
 			scene_path = arg.substr("--scene=".length())
-	print("[MQA] VERSION_TAG=%s scene_path=%s" % [VERSION_TAG, scene_path])
+		elif arg == "--force-defeat":
+			force_defeat = true
+	print("[MQA] VERSION_TAG=%s scene_path=%s force_defeat=%s"
+			% [VERSION_TAG, scene_path, str(force_defeat)])
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
 	process_frame.connect(_on_frame)
 
@@ -92,6 +112,20 @@ func _on_frame() -> void:
 
 	if frame_count in TIMELINE_FRAMES:
 		_save("timeline_f%04d" % frame_count)
+
+	# v0.0.16 T122-F — trigger defeat outcome at the configured
+	# frame so we can capture the defeat-tone MVP variant.
+	# The battle has been running for 1.0s at this point so units
+	# have likely traded a few hits and per-unit stats are
+	# meaningful (an enemy unit will be the MVP since they actually
+	# scored kills... wait, _finish_battle picks friendly MVP only).
+	# That's still informative — even a losing friendly side has a
+	# best-performer; if nobody on friendly side did anything the
+	# panel hides the row gracefully (v0.0.14 contract).
+	if force_defeat and frame_count == FORCE_DEFEAT_AT_FRAME \
+			and battle != null and battle.has_method("_finish_battle"):
+		print("[MQA] force_defeat: calling battle._finish_battle('defeat')")
+		battle._finish_battle("defeat")
 
 	# v0.0.8 T120 UI demo orchestration. Each entry triggers the action
 	# (press a button / select a unit / pause), then schedules a capture
