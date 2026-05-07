@@ -11,6 +11,126 @@
 
 ---
 
+## v0.0.11 — HUD 顶栏增强：击杀计数 + 战斗时长 + 状态修复
+
+**交付日期**：2026-05-07
+**对应里程碑**：M1 T120-B（HUD 顶栏 enhancement，T120 后续小版本）
+**Git HEAD**：（待 commit 回填）
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：把战斗顶栏从"两侧人数 + 单中央 FIGHTING 字"扩成"五项实时仪表"。** 此前顶栏只显示双方存活/总数（🟦5/5 ⚔ FIGHTING 🟥5/5），玩家想知道"现在打了多久"或"我已经清掉几个"都得自己数尸体或脑算时钟。新版顶栏加入 **击杀计数** 与 **战斗时长** 两块仪表，并顺带修了一个 v0.0.9 起就潜伏的状态文字 bug：以前战斗结束后顶栏 StatusLabel 一直卡在 FIGHTING（即便 result panel 已经弹 VICTORY），现在会同步切到 VICTORY / DEFEAT。
+
+#### 模块 A — `BattleHudTopBar` 纯函数库
+
+`scripts/ui/battle_hud_top_bar.gd`（class_name `BattleHudTopBar`，RefCounted，全 static 方法）。把顶栏 UI 的所有非 trivial 字符串/数值变换抽到这里，让单测无须 SceneTree 也能跑：
+
+| 静态方法 | 输入 | 输出 |
+|---|---|---|
+| `format_duration_mmss(seconds: float)` | 0.0 / 4.97 / 60.0 / 65.0 / 754.0 / -5.0 / NAN / INF | "00:00" / "00:04" / "01:00" / "01:05" / "12:34" / "00:00" / "00:00" / "00:00" |
+| `build_kill_text(friendly_kills, enemy_kills)` | (0,0) / (3,1) / (-1,-3) | "⚔ 0 : 0" / "⚔ 3 : 1" / "⚔ 0 : 0"（负值 clamp 到 0） |
+| `tick_elapsed(prev, delta, frozen)` | (2.5, 0.1, false) / (7.5, 0.5, true) / (3.0, -0.1, false) | 2.6 / 7.5（冻结）/ 3.0（负 delta 防御） |
+
+**为什么把这层抽出来？** 三个公式如果直接写在 BattleScene 里，单测得 mock 整个 SceneTree + autoload。抽 static 方法后 13 case 直接 `BattleHudTopBar.format_duration_mmss(65.0)` 调，0 副作用。
+
+#### 模块 B — TopBar 节点扩展（5 元素布局）
+
+`scenes/battle/battle_scene.tscn` 的 `HUD/TopBar/HBox` 从 3 元素扩成 5 元素，按从左到右顺序：
+
+```
+🟦 FriendlyCount  ⚔ KillsLabel  STATUS  Duration  🟥 EnemyCount
+（蓝玩家存活/总）  （击杀计数）  （状态字） （MM:SS） （红敌方存活/总）
+```
+
+- **KillsLabel**：暖色（`#D9CC8C`，38pt）位于 FriendlyCount 与 StatusLabel 之间，宽度 160 px，居中对齐。文本格式 `⚔ <friendly_kills> : <enemy_kills>` —— 数字含义"我方击杀 : 我方阵亡（敌方击杀我方）"，刻意保留 0:0 不隐藏，让玩家看见首杀瞬间的跳变。
+- **DurationLabel**：冷色（`#BFD8F2`，38pt）位于 StatusLabel 与 EnemyCount 之间，宽度 160 px。文本格式 `MM:SS`（floor 到秒）。
+- 现有三元素（FriendlyCount / StatusLabel / EnemyCount）位置 / 字号 / 颜色 / 文本格式全部保持，**回归零风险**。
+
+#### 模块 C — BattleScene 累加器 & 渲染钩子
+
+`scripts/battle/battle_scene.gd`：
+
+1. **新累加器 `_elapsed_battle_s: float`**：在 `_start_battle` 重置为 0（覆盖重启路径），`_process(delta)` 每帧调 `BattleHudTopBar.tick_elapsed(_elapsed_battle_s, delta, frozen)` 更新；`frozen = (not _battle_active) or TimeManager.is_paused()`。**关键设计：忽略 `TimeManager.get_speed()`**，玩家点 4× 快进时顶栏依然按真实墙钟秒数走，"速度倍率是用来快进的，不是用来扭曲计时的"（v0.0.7 dev-note 原则一致）。
+2. **`_update_hud()` 加一行**：`_kills_label.text = BattleHudTopBar.build_kill_text(_friendly_kills, _friendly_deaths)`（kill 累加器 v0.0.9 已有）。
+3. **`_finish_battle()` 替换 `duration_ms` 数据源**：之前用 `Time.get_ticks_msec() - _battle_started_at_ms`（墙钟差），现在用 `_elapsed_battle_s * 1000`（process 累加器）。差异：暂停 30 秒 + 战斗 10 秒 → 旧值 40 000 ms，新值 10 000 ms，与 HUD 显示一致。
+4. **`_finish_battle()` 末尾补一行 `_update_hud()`**（修 bug，下文展开）。
+
+#### 模块 D — 顺手修：v0.0.9 StatusLabel 残值 bug
+
+**问题**：v0.0.9 引入 BattleResultPanel 时，`_finish_battle` 设了 `_battle_active = false` 后没再调 `_update_hud()`，于是顶栏 StatusLabel 永远停留在最后一次 `unit_died`（在 active=true 时）写入的 FIGHTING 文字，即便结算面板已经显示 VICTORY。
+
+**修复**：`_finish_battle` 末尾追加 `_update_hud()`。一行改动，借本次顶栏改动顺手解决（reuse 同一个 \_update_hud commit 范围），不单开版本。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+#### 代码 / 测试
+
+| 文件 | 类型 | 说明 |
+|---|---|---|
+| `scripts/ui/battle_hud_top_bar.gd` | 新建 | RefCounted, class_name BattleHudTopBar, 3 static 方法 |
+| `scenes/battle/battle_scene.tscn` | 改动 | HBox 内增加 KillsLabel / DurationLabel 两节点 |
+| `scripts/battle/battle_scene.gd` | 改动 | +`_elapsed_battle_s` 累加器、+`_kills_label`/`_duration_label` @onready 绑、_process 钩 tick_elapsed、_update_hud 写 KillsLabel、_finish_battle 用累加器算 duration_ms 并补调 _update_hud |
+| `tests/unit/test_battle_hud_top_bar.gd` | 新建 | 13 GUT case：6 duration / 3 kill_text / 4 elapsed |
+
+测试总数：**402 → 415**（+13）3 轮稳定全过。
+
+#### 验收资产
+
+`build/milestone_qa/v011_standard_*.png` × 17 张（standard_5v5.tscn 全流程），含 timeline / UI demo / splash impact / battle_end 等关键时刻。**Vision QA 实测**（gemini-2.5-flash 读图）：
+- Mid-battle (`v011_standard_timeline_f0360`)：`🟦 5/5  ⚔ 0:0  FIGHTING  00:05  🟥 5/5` ✅
+- Post-victory (`v011_standard_battle_end_victory_steady`)：`🟦 4/5  ⚔ 5:1  VICTORY  00:13  🟥 0/5` ✅（StatusLabel 修复确认）
+
+实测 stats（standard 5v5 victory）：duration_ms=13 150 ms / friendly_kills=5 / friendly_deaths=1 — HUD 显示 `00:13` 与 stats 对齐。
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+任何战斗中（M / S / H 任一关）：
+
+| 想看 | 看哪里 |
+|---|---|
+| 我方剩几个？敌方剩几个？ | 顶栏左/右两端 `🟦 X/Y` `🟥 X/Y` |
+| 我已经清掉几个敌人 / 阵亡了几个 | 顶栏左二 `⚔ <kills> : <deaths>`，0:0 一直显示，跳变即首杀 |
+| 当前战斗打了多久（玩家感受时长） | 顶栏右二 `MM:SS`，每帧滚动；暂停冻结；4× 快进**不**会让秒数跳得更快 |
+| 战斗到底打完没？谁赢了？ | 顶栏中央：FIGHTING / VICTORY / DEFEAT（v0.0.9 残值 bug 已修） |
+| 详细 stats（DPS / DD / DT / 阵亡名单） | 战斗结束后弹出的 BattleResultPanel（v0.0.9 不变） |
+
+暂停 + 4× 行为联动确认：暂停时顶栏时长冻结、4× 时顶栏时长按真实秒数走（不是 4×）。结果面板 duration_ms = 顶栏最后一帧 MM:SS（一致性保证）。
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+| 元素 | 当前状态 | 替换计划 |
+|---|---|---|
+| 击杀计数显示 | "我方击杀 : 我方阵亡" 单维度 | T121 战术指令面板会带详细伤亡列表，届时移到 panel；顶栏可改成"威胁度计量条" |
+| 战斗时长格式 | `MM:SS`（>60 min 不进位 HH:MM:SS） | 实测无单局 > 60 min 的关，暂不需要；远征模式会引入 |
+| StatusLabel 颜色 | FIGHTING 黄 / VICTORY 绿 / DEFEAT 红 | M5 美术终极打磨阶段统一 token 化（不影响 v1.0 之前） |
+| TopBar 背景色 | `#0F1114D9` 半透明 | 同 M5 token 化 |
+| `⚔` Unicode 字形 | DynamicFont 默认 fallback 渲染 | M5 替换商用图标字体 + 矢量描边 |
+
+---
+
+### 5. 下一个版本计划做什么？
+
+候选（与 v0.0.10 末尾候选保持一致，按可独立 AI 推进度排序）：
+
+1. **T120-C HUD 资源 / 经济顶栏**：等 M2 资源系统起来后做，目前阻塞
+2. **T121 战术指令面板**：单选 / 框选 / 5 战术（attack-move / hold / patrol / retreat / focus-fire）+ 给 UnitBase 加 command 字段。需要触碰 unit_base.gd 多会话约束 → **本会话不可推进**，需另起新会话/约束放开
+3. **T140 选中单位轮廓**：同上，需 unit_base.gd 加描边方案 → 同样 blocked
+4. **T122-B 战利品 / 经验续集**：等 T104 英雄系统 + 经济
+5. **小工具：milestone_capture 增加 mini/hero 关回归 capture**（用现有 CLI 即可，无需代码）
+6. **小工具：BattleResultPanel 加分阵营详情列**（不动 unit_base，可推进；体量小）
+
+下一版本默认推进方向：**6（result panel 分阵营详情列）**，体量小、独立交付、不阻塞多会话约束。
+
+---
+
 ## v0.0.10 — 三张测试关 + Squad Preset 系统
 
 **交付日期**：2026-05-07

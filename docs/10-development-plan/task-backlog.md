@@ -55,13 +55,14 @@
 | T113-A 战斗手感三件套（震屏 + 击中闪红 + 死亡尸体） | ✅ | v0.0.7 | CameraShake + UnitBase 击中闪红 + 4 阶段 corpse fade + 12 单测 |
 | T113-B 粒子 vfx（血溅 / 法术冲击 / 死亡尘云） | ⏸️ | - | 待美术线完成后接入 |
 | T120 战斗 HUD（单位选中信息面板） | ✅ | v0.0.8 | UnitSelector + UnitInfoPanel + 19 单测 |
+| T120-B HUD 顶栏增强（kills + duration + status fix） | ✅ | v0.0.11 | BattleHudTopBar + KillsLabel + DurationLabel + 13 单测 + v0.0.9 StatusLabel bug fix |
 | T121 战术指令面板 | ⏸️ | - | 依赖 T120 |
 | T122 战斗结算界面 | ✅ | v0.0.9 | BattleResultPanel + 6 stats + EventBus 自动驱动 + 11 单测 |
 | T123 暂停 + 慢放系统 | ✅ | v0.0.8 | TimeManager (0/0.5/1/2/4×) + SpeedPanel + 28 单测 |
 | T130 三张测试关 | ✅ | v0.0.10 | SQUAD_PRESETS + 3 inherited .tscn + MainMenu 重做 + 8 单测 |
 | T131-T132 Quality Gate | ⏸️ | - | 调优 + 验收（依赖 T130 玩家盲测） |
 
-**测试覆盖**：402 GUT 单元测试通过（v0.0.10）。
+**测试覆盖**：415 GUT 单元测试通过（v0.0.11）。
 
 **已交付版本**：
 - v0.0.1（commit `69556e7`）：M0 完整 + M1 部分（寻路 + 数据 + APK + 真机）
@@ -71,6 +72,7 @@
 - v0.0.8（commit `66aab66`）：T120 单位选中信息面板 + T123 暂停慢放系统（4 档速度 + SpeedPanel）+ 47 新单测
 - v0.0.9（commit `bd8f7cb`）：T122 战斗结算面板（BattleResultPanel + 6 项 stats + 11 新单测）
 - v0.0.10（commit `7ec7fec`）：T130 三张测试关（SQUAD_PRESETS + 3 inherited .tscn + MainMenu 3 进关 + 8 新单测）
+- v0.0.11（commit `pending`）：T120-B HUD 顶栏 kills+duration（BattleHudTopBar + KillsLabel + DurationLabel + 13 新单测 + v0.0.9 StatusLabel 残值 bug fix）
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 
