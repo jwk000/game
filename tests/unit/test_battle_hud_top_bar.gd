@@ -119,3 +119,116 @@ func test_tick_elapsed_zero_initial():
 	var next: float = BattleHudTopBar.tick_elapsed(0.0, 0.016, false)
 	assert_almost_eq(next, 0.016, 0.0001,
 		"first tick from zero should equal delta")
+
+
+# ─── Speed-Text Formatting (v0.0.13 T120-D) ─────────────────────────────────
+
+func test_build_speed_text_paused_overrides_speed():
+	# Pause is a display override — even at 4× the label flips to "⏸"
+	# because that's the state the player most needs to see.
+	assert_eq(BattleHudTopBar.build_speed_text(4.0, true), "⏸",
+		"paused overrides any speed multiplier with the pause glyph")
+	assert_eq(BattleHudTopBar.build_speed_text(1.0, true), "⏸",
+		"paused at 1× still shows the pause glyph")
+
+
+func test_build_speed_text_half_speed():
+	# Only 0.5× renders with a decimal; the other tiers are integers.
+	assert_eq(BattleHudTopBar.build_speed_text(0.5, false), "⏱ 0.5×",
+		"0.5× tier should render the decimal multiplier")
+
+
+func test_build_speed_text_integer_tiers():
+	assert_eq(BattleHudTopBar.build_speed_text(1.0, false), "⏱ 1×",
+		"1× tier should render '⏱ 1×' (no decimal)")
+	assert_eq(BattleHudTopBar.build_speed_text(2.0, false), "⏱ 2×",
+		"2× tier should render '⏱ 2×'")
+	assert_eq(BattleHudTopBar.build_speed_text(4.0, false), "⏱ 4×",
+		"4× tier should render '⏱ 4×'")
+
+
+func test_build_speed_text_snaps_off_tier_input():
+	# A stray 1.7× from somewhere weird should snap to the closest
+	# allowed tier (2.0 here) rather than render "⏱ 2×" raw or refuse.
+	assert_eq(BattleHudTopBar.build_speed_text(1.7, false), "⏱ 2×",
+		"1.7× should snap to nearest tier (2×)")
+	# 0.6 is closer to 0.5 than to 1.0.
+	assert_eq(BattleHudTopBar.build_speed_text(0.6, false), "⏱ 0.5×",
+		"0.6× should snap to 0.5× tier")
+
+
+func test_build_speed_text_invalid_input_safe_default():
+	# 0 / negative / NaN / INF all default to 1× rather than producing
+	# "⏱ 0×" or "⏱ -1×" (would imply something bad about TimeManager).
+	assert_eq(BattleHudTopBar.build_speed_text(0.0, false), "⏱ 1×",
+		"0× input should fall back to 1×")
+	assert_eq(BattleHudTopBar.build_speed_text(-1.5, false), "⏱ 1×",
+		"negative input should fall back to 1×")
+	assert_eq(BattleHudTopBar.build_speed_text(NAN, false), "⏱ 1×",
+		"NaN input should fall back to 1×")
+	assert_eq(BattleHudTopBar.build_speed_text(INF, false), "⏱ 1×",
+		"INF input should fall back to 1×")
+
+
+# ─── Speed-Color Classification (v0.0.13 T120-D) ────────────────────────────
+
+func test_classify_speed_color_paused_is_gray():
+	# Paused is a low-contrast gray — "the world is on hold".
+	var c: Color = BattleHudTopBar.classify_speed_color(2.0, true)
+	assert_almost_eq(c.r, 0.60, 0.001, "paused.r should be muted gray")
+	assert_almost_eq(c.g, 0.63, 0.001, "paused.g should be muted gray")
+	assert_almost_eq(c.b, 0.66, 0.001, "paused.b should be muted gray")
+
+
+func test_classify_speed_color_half_is_teal():
+	var c: Color = BattleHudTopBar.classify_speed_color(0.5, false)
+	# Cool-teal slow-mo bucket: high blue + green, low red.
+	assert_lt(c.r, 0.70, "0.5× red should be low (teal)")
+	assert_gt(c.g, 0.80, "0.5× green should be high (teal)")
+	assert_gt(c.b, 0.85, "0.5× blue should be high (teal)")
+
+
+func test_classify_speed_color_one_and_two_share_purple():
+	# 1× and 2× are the resting "in the flow" tiers — same warm purple
+	# so the player doesn't feel the color flicker while doing routine
+	# 1↔2 swaps. Only 4× (alert) and 0.5× (slow) break out.
+	var c1: Color = BattleHudTopBar.classify_speed_color(1.0, false)
+	var c2: Color = BattleHudTopBar.classify_speed_color(2.0, false)
+	assert_almost_eq(c1.r, c2.r, 0.001, "1× and 2× should share red")
+	assert_almost_eq(c1.g, c2.g, 0.001, "1× and 2× should share green")
+	assert_almost_eq(c1.b, c2.b, 0.001, "1× and 2× should share blue")
+	# Sanity-check the purple bucket itself.
+	assert_gt(c1.r, 0.70, "purple.r should be warm")
+	assert_lt(c1.g, 0.70, "purple.g should be lower than r")
+	assert_gt(c1.b, 0.85, "purple.b should be high")
+
+
+func test_classify_speed_color_four_is_alert_orange():
+	# 4× is the whole reason this label exists — players forget they
+	# cranked SpeedPanel up to 4× and wonder why fights end in 2 s. The
+	# orange must be visibly different from purple/teal/gray to grab
+	# attention.
+	var c: Color = BattleHudTopBar.classify_speed_color(4.0, false)
+	assert_gt(c.r, 0.95, "4× red should be saturated (orange)")
+	assert_gt(c.g, 0.65, "4× green should be mid-high (orange)")
+	assert_lt(c.b, 0.40, "4× blue should be low (orange, not purple)")
+
+
+func test_classify_speed_color_paused_overrides_alert():
+	# Pause display override extends to color too — even at 4× a paused
+	# label is gray, not alert orange.
+	var c: Color = BattleHudTopBar.classify_speed_color(4.0, true)
+	assert_almost_eq(c.r, 0.60, 0.001, "paused at 4× must still be gray.r")
+	# Distinct from the orange the same speed produces unpaused.
+	var c_active: Color = BattleHudTopBar.classify_speed_color(4.0, false)
+	assert_ne(c.r, c_active.r, "paused 4× and active 4× must differ")
+
+
+func test_classify_speed_color_invalid_input_falls_back_to_purple():
+	# 0 / NaN / INF all snap to 1× internally, so the color is the
+	# resting purple bucket. Verify the safe-default path doesn't leak
+	# a wrong color (e.g. "no purple" because the snap returned 0).
+	var c: Color = BattleHudTopBar.classify_speed_color(0.0, false)
+	assert_gt(c.r, 0.70, "0× safe-default should land on purple.r")
+	assert_lt(c.g, 0.70, "0× safe-default should land on purple.g")
+	assert_gt(c.b, 0.85, "0× safe-default should land on purple.b")
