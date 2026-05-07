@@ -15,7 +15,7 @@
 
 **交付日期**：2026-05-07
 **对应里程碑**：M1 T122（战斗 UX 第二刀；T120 已交付，本期补结算视觉）
-**Git HEAD**：05fbe37（runtime + UI）/ a3668c3（11 单测）/ pending（docs + capture，下次 backfill 补）
+**Git HEAD**：05fbe37（runtime + UI）/ a3668c3（11 单测）/ bd8f7cb（docs + capture）
 
 ---
 

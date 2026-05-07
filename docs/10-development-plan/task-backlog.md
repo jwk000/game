@@ -68,7 +68,7 @@
 - v0.0.3（commit `e344497`）：T103.2 + T110 + T111 + T112 + Effect 解析 + Auto-Cast AI + 模拟器里程碑（v003 截图 11 张 / 5v5 victory 27.4s / 0 友军阵亡）
 - v0.0.7（commit `7072223`）：T113-A 战斗手感三件套（CameraShake + 击中闪红 + 4 阶段尸体停留）+ 12 单测
 - v0.0.8（commit `66aab66`）：T120 单位选中信息面板 + T123 暂停慢放系统（4 档速度 + SpeedPanel）+ 47 新单测
-- v0.0.9（commit `pending`）：T122 战斗结算面板（BattleResultPanel + 6 项 stats + 11 新单测）
+- v0.0.9（commit `bd8f7cb`）：T122 战斗结算面板（BattleResultPanel + 6 项 stats + 11 新单测）
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 
