@@ -12,6 +12,8 @@
 > - 期望参考风格（如有）
 >
 > **占位策略**：MVP 开发期间所有音频用静音占位，不影响功能验证。
+>
+> **🔥 v0.0.20 已提前接线**：v0.0.20 T133 (commit `80e561e`) 把 9 个战斗 SFX 从 EventBus 接到了 AudioManager.play_sfx，**接线 ready 等文件**。这 9 个的精确需求 + prompt 单独维护在 [`docs/audio-v020-priority-sfx.md`](audio-v020-priority-sfx.md)，**比本清单 M5 批次更早需要**。生成完毕后请把对应条目（SFX-COMBAT-001/011/013 + SFX-UI-001/002 + SFX-NOTIFY-001/002 等）状态改成 ✅ 同步过来。
 
 ---
 
