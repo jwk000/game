@@ -25,6 +25,107 @@ const CATAPULT_PATH     := "res://resources/units/human/h6_catapult.tres"
 const GRYPHON_PATH      := "res://resources/units/human/h7_gryphon_rider.tres"
 const CAPTAIN_PATH      := "res://resources/units/human/h8_crusader_captain.tres"
 
+## v0.0.10 T130 — Squad presets for the three official test battles.
+## Each preset is a self-contained dict with all the data BattleScene
+## needs to build the encounter; the inherited test_battles/*.tscn files
+## just override `preset_id` to pick one. The preset shape is:
+##   battle_label  : String, displayed in the HUD HintLabel
+##   friendly_squad: Array[Dictionary] of {data_path, offset}
+##   enemy_squad   : Array[Dictionary] of {data_path, offset}
+##   friendly_anchor: Vector2
+##   enemy_anchor   : Vector2
+##
+## Why a const dict (not separate .tres files)?
+##   - Squad layouts are 95% pixel offsets + unit ids, both trivially
+##     diff-able as plain text in the same place as the loader logic.
+##   - Keeps unit tests trivial: assert SQUAD_PRESETS["MINI"].friendly_squad.size() == 3
+##     rather than load() + chase typed Resource fields.
+##   - .tres would shine if non-engineers were authoring layouts; we
+##     are 100% engineer-driven for the foreseeable future.
+##
+## DEFAULT mirrors the legacy hard-coded 5v5 layout so empty preset_id
+## (i.e. someone running BattleScene directly) still works as before.
+const SQUAD_PRESETS := {
+	"MINI": {
+		"battle_label": "Mini Skirmish · 3v3",
+		# 3v3: pure footmen + 1 ranged each side. Built to finish in
+		# ~10s and showcase basic targeting / hit-flash / corpse fade
+		# without information overload. Good first-time-player pick.
+		"friendly_squad": [
+			{"data_path": KNIGHT_PATH,  "offset": Vector2(  0, -60)},  # Tank
+			{"data_path": SQUIRE_PATH,  "offset": Vector2(  0,  60)},  # Melee
+			{"data_path": LONGBOW_PATH, "offset": Vector2(-80,   0)},  # Ranged
+		],
+		"enemy_squad": [
+			{"data_path": SQUIRE_PATH,  "offset": Vector2(  0, -60)},  # Melee
+			{"data_path": SQUIRE_PATH,  "offset": Vector2(  0,  60)},  # Melee
+			{"data_path": LONGBOW_PATH, "offset": Vector2( 80,   0)},  # Ranged
+		],
+		"friendly_anchor": Vector2(-600, 0),
+		"enemy_anchor":    Vector2( 600, 0),
+	},
+	"STANDARD": {
+		"battle_label": "Standard Battle · 5v5",
+		# 5v5: matches the legacy default (tank/melee/ranged/support/
+		# flying) vs (2 melee/sorceress/archer/siege). Covers all four
+		# attack types vs all four armor classes — the canonical
+		# regression encounter.
+		"friendly_squad": [
+			{"data_path": KNIGHT_PATH,    "offset": Vector2( 40, -100)},
+			{"data_path": SQUIRE_PATH,    "offset": Vector2( 20,    0)},
+			{"data_path": LONGBOW_PATH,   "offset": Vector2(-60,   60)},
+			{"data_path": PRIEST_PATH,    "offset": Vector2(-100,   0)},
+			{"data_path": GRYPHON_PATH,   "offset": Vector2(-40, -120)},
+		],
+		"enemy_squad": [
+			{"data_path": SQUIRE_PATH,    "offset": Vector2(-40, -100)},
+			{"data_path": SQUIRE_PATH,    "offset": Vector2(-20,    0)},
+			{"data_path": SORCERESS_PATH, "offset": Vector2( 40,   60)},
+			{"data_path": LONGBOW_PATH,   "offset": Vector2( 80,  -60)},
+			{"data_path": CATAPULT_PATH,  "offset": Vector2(120,  120)},
+		],
+		"friendly_anchor": Vector2(-950, 0),
+		"enemy_anchor":    Vector2( 950, 0),
+	},
+	"HERO": {
+		"battle_label": "Hero Engagement · 8v8",
+		# 8v8: maximum-roster show-piece. Adds the Crusader Captain
+		# elite as the friendly leader + a second priest for sustain;
+		# enemy mirrors with their own captain + extra siege. Built to
+		# stress-test pathfinding (16 active boids), Auto-Cast, and
+		# the result panel's stat aggregation under heavier counts.
+		# Wider anchors keep both formations from clipping into one
+		# another at spawn.
+		"friendly_squad": [
+			{"data_path": CAPTAIN_PATH,   "offset": Vector2( 40, -160)},
+			{"data_path": KNIGHT_PATH,    "offset": Vector2( 40,    0)},
+			{"data_path": SQUIRE_PATH,    "offset": Vector2( 20,  120)},
+			{"data_path": LONGBOW_PATH,   "offset": Vector2(-80,  -80)},
+			{"data_path": LONGBOW_PATH,   "offset": Vector2(-80,   80)},
+			{"data_path": PRIEST_PATH,    "offset": Vector2(-140,   0)},
+			{"data_path": SORCERESS_PATH, "offset": Vector2(-180,  60)},
+			{"data_path": GRYPHON_PATH,   "offset": Vector2(-60, -200)},
+		],
+		"enemy_squad": [
+			{"data_path": CAPTAIN_PATH,   "offset": Vector2(-40, -160)},
+			{"data_path": KNIGHT_PATH,    "offset": Vector2(-40,    0)},
+			{"data_path": SQUIRE_PATH,    "offset": Vector2(-20,  120)},
+			{"data_path": SQUIRE_PATH,    "offset": Vector2(  0, -120)},
+			{"data_path": LONGBOW_PATH,   "offset": Vector2( 80,  -80)},
+			{"data_path": SORCERESS_PATH, "offset": Vector2(120,   60)},
+			{"data_path": CATAPULT_PATH,  "offset": Vector2(160,  150)},
+			{"data_path": GRYPHON_PATH,   "offset": Vector2( 60, -220)},
+		],
+		"friendly_anchor": Vector2(-1100, 0),
+		"enemy_anchor":    Vector2( 1100, 0),
+	},
+}
+
+## v0.0.10 T130 — preset selector. Inherited test_battles/*.tscn files
+## set this to MINI / STANDARD / HERO; if left empty, BattleScene falls
+## back to the @export friendly_squad / enemy_squad below (legacy path).
+@export var preset_id: String = ""
+
 ## Friendly squad: list of dicts {data_path, offset from anchor}.
 ## Default formation: a balanced 5-unit squad with frontline tank, melee elite,
 ## ranged DPS, support, and aerial. Showcases all 4 attack types vs all 4 armors.
@@ -52,6 +153,11 @@ const CAPTAIN_PATH      := "res://resources/units/human/h8_crusader_captain.tres
 @export var friendly_anchor: Vector2 = Vector2(-950, 0)
 ## Enemy spawn anchor (right side).
 @export var enemy_anchor: Vector2 = Vector2(950, 0)
+
+## v0.0.10 T130 — battle label shown in the HintLabel ('Mini Skirmish ·
+## 3v3' etc.). Auto-populated when preset_id resolves; empty string ⇒
+## leave the .tscn default ('ESC = Back to Menu | M0 Combat Demo').
+var battle_label: String = ""
 
 # ─── State ───────────────────────────────────────────────────────────────────
 
@@ -124,6 +230,7 @@ func get_all_live_units() -> Array:
 @onready var _friendly_count_label: Label = $HUD/TopBar/HBox/FriendlyCount
 @onready var _enemy_count_label: Label = $HUD/TopBar/HBox/EnemyCount
 @onready var _status_label: Label = $HUD/TopBar/HBox/StatusLabel
+@onready var _hint_label: Label = $HUD/HintLabel
 # v0.0.9 T122 — battle result panel (replaces the old ResultOverlay
 # label-only placeholder). Built at runtime so the .tscn stays small
 # and unit tests can instantiate it standalone.
@@ -146,6 +253,14 @@ var _unit_info_panel: UnitInfoPanel = null
 
 func _ready() -> void:
 	_battle_id = "battle_%d" % Time.get_ticks_msec()
+
+	# v0.0.10 T130 — apply squad preset if one was selected (the
+	# inherited test_battles/*.tscn files set preset_id). Done before
+	# any HUD setup so the HintLabel can show the right title from
+	# frame 0. Unknown preset_id falls back gracefully to the @export
+	# defaults with a warning, so a typo in scene metadata doesn't
+	# silently break the encounter.
+	_apply_squad_preset()
 
 	# Listen to EventBus for unit deaths.
 	EventBus.unit_died.connect(_on_unit_died)
@@ -179,6 +294,66 @@ func _ready() -> void:
 
 	# Kick off the fight.
 	_start_battle()
+
+
+## v0.0.10 T130 — resolve preset_id into squad/anchor/label fields.
+## Called from _ready BEFORE _start_battle and BEFORE any @onready
+## node access so it's safe to mutate friendly_squad/enemy_squad here.
+##
+## Behavior:
+##   - preset_id == ""           → no-op, keep @export defaults
+##   - preset_id ∈ SQUAD_PRESETS → overwrite all 5 affected fields
+##                                  (friendly_squad / enemy_squad /
+##                                  friendly_anchor / enemy_anchor /
+##                                  battle_label) and update HintLabel
+##   - preset_id unknown         → push_warning, leave @export defaults
+##                                  intact (defensive — typo in scene
+##                                  metadata shouldn't crash production)
+func _apply_squad_preset() -> void:
+	if preset_id == "":
+		return
+	if not SQUAD_PRESETS.has(preset_id):
+		push_warning("[BattleScene] Unknown preset_id '%s'; falling back to @export defaults. Valid: %s"
+			% [preset_id, SQUAD_PRESETS.keys()])
+		return
+	var preset: Dictionary = SQUAD_PRESETS[preset_id]
+	# Build typed Array[Dictionary] manually because plain Array.duplicate()
+	# returns a Variant Array which can't be assigned back to a typed
+	# export field. We also want a deep-ish copy so two BattleScene
+	# instances loading the same preset don't share squad refs (would
+	# break restart-and-mutate paths if any setup code mutated entries).
+	friendly_squad = _typed_squad(preset.get("friendly_squad", []))
+	enemy_squad    = _typed_squad(preset.get("enemy_squad", []))
+	friendly_anchor = preset.get("friendly_anchor", friendly_anchor)
+	enemy_anchor    = preset.get("enemy_anchor", enemy_anchor)
+	battle_label    = String(preset.get("battle_label", ""))
+	# HintLabel update is deferred to a frame-1 call_deferred because
+	# @onready vars haven't bound yet at this point in _ready (we run
+	# before they would auto-resolve). The deferred call lands after
+	# _ready completes and all @onready bindings have fired.
+	if battle_label != "":
+		call_deferred("_apply_battle_label_to_hud")
+
+
+## Helper: copy a plain Array of dicts into a typed Array[Dictionary],
+## duplicating each dict so callers don't share references with the
+## SQUAD_PRESETS const tree. The const dict literal is immutable in
+## practice (GDScript treats const Dictionary as read-only), but
+## duplicating defends against accidental future mutation paths.
+func _typed_squad(raw: Array) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for entry in raw:
+		if entry is Dictionary:
+			out.append((entry as Dictionary).duplicate())
+	return out
+
+
+func _apply_battle_label_to_hud() -> void:
+	# Defensive — if the HUD got torn down between _ready and the
+	# deferred call (e.g. test that changes scene immediately), bail.
+	if _hint_label == null or not is_instance_valid(_hint_label):
+		return
+	_hint_label.text = battle_label
 
 
 func _init_pathfinding_context() -> void:

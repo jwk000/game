@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://b0testbattlemini3v3"]
+
+[ext_resource type="PackedScene" uid="uid://bb5uhmbif6aei" path="res://scenes/battle/battle_scene.tscn" id="1_battle"]
+
+[node name="BattleScene" instance=ExtResource("1_battle")]
+preset_id = "MINI"
