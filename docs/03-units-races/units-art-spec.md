@@ -212,17 +212,21 @@ torso_upper (root, +y 朝下)
 ├── head                     (z=+2, 头部 + 头盔)
 ├── arm_l_upper              (z=+1, 左大臂；朝向右下时左侧 = 视角远端)
 │   └── arm_l_fore           (z=+1, 左前臂 + 手；可挂 shield 等装备)
-├── arm_r_upper              (z=-1, 右大臂；右侧 = 视角近端，握武器一侧)
-│   └── arm_r_fore           (z=-1, 右前臂 + 手)
-│       └── weapon           (z=-2, 武器；pivot 落在握柄)
+├── arm_r_upper              (z=+1, 右大臂；右侧 = 视角近端，握武器一侧)
+│   └── arm_r_fore           (z=+2, 右前臂 + 手)
+│       └── weapon           (z=+3, 武器；pivot 落在握柄，必须压在最前)
 └── pelvis                   (z=0, 腰带 + 大腿连接处)
     ├── leg_l_upper          (z=+1, 左大腿)
-    │   └── leg_l_lower      (z=+1, 左小腿 + 靴)
-    └── leg_r_upper          (z=-1, 右大腿)
-        └── leg_r_lower      (z=-1, 右小腿 + 靴)
+    │   └── leg_l_lower      (z=+2, 左小腿 + 靴)
+    └── leg_r_upper          (z=+1, 右大腿)
+        └── leg_r_lower      (z=+2, 右小腿 + 靴)
 ```
 
-> **z-index 规则（45° 俯视面朝右下）**：单位身体右侧 = 视角近端，所以 right_* 的 z 默认 -1（更近 = 上层覆盖），left_* 的 z 默认 +1。weapon 是 -2 必须压过整个右臂。这套规则在 facing 镜像（面朝左下）时自动反转，runtime `SkeletalUnitRig` 看 `unit.facing` 直接 `scale.x *= -1` 处理，骨架数据不动。
+> **z-index 规则（实际实现）**：z 数字越大越在前。weapon=+3 压在最前，前臂(+2) 压上臂(+1)，膝部(+2) 压髋部(+1)，head(+2) 压 torso(0)。
+>
+> **历史**：早期文档写过一种"右侧近端 z=-1 / 左侧远端 z=+1"的有符号方案，企图让 facing 镜像时 z 自动反转。但 Phase 3 实测发现：(a) Godot 4 的 z_index **不向 child 继承**，所以 SkeletalUnitRig 必须同时把 z 写到 bone Node2D 和 它的 Sprite2D 两层，分别取符号容易出错；(b) Godot 渲染顺序 z 大 = 在前，负 z 会跑到背景之后被 capture 脚本的 ColorRect 遮住（debug 时多次踩坑）。Phase 3 改成"全部非负、越大越前"的简化规则，facing 镜像统一靠 `_skeletal.scale.x *= -1` 整体翻转，骨架 z 数据不动。
+>
+> 文档在 §3.5 atlas.json 示例和实际生效的 `data/rigs/human_v2.json` 都已对齐到此简化规则。
 
 ### 3.2 关节锚点设计（rig 像素坐标系，单位站立 128×160）
 
@@ -352,23 +356,23 @@ torso_upper (root, +y 朝下)
                     "joint_to_parent": [125, 35]},
     "arm_l_upper": {"bbox": [280, 220, 90, 160], "pivot": [ 60,  20], "z": 1,
                     "joint_to_parent": [ 35,  65]},
-    "arm_l_fore":  {"bbox": [220, 380, 80, 180], "pivot": [ 50,  10], "z": 1,
+    "arm_l_fore":  {"bbox": [220, 380, 80, 180], "pivot": [ 50,  10], "z": 2,
                     "joint_to_parent": [ 60, 140]},
-    "arm_r_upper": {"bbox": [640, 220, 90, 160], "pivot": [ 30,  20], "z": -1,
+    "arm_r_upper": {"bbox": [640, 220, 90, 160], "pivot": [ 30,  20], "z": 1,
                     "joint_to_parent": [205, 65]},
-    "arm_r_fore":  {"bbox": [700, 380, 80, 180], "pivot": [ 40,  10], "z": -1,
+    "arm_r_fore":  {"bbox": [700, 380, 80, 180], "pivot": [ 40,  10], "z": 2,
                     "joint_to_parent": [ 30, 140]},
     "pelvis":      {"bbox": [400, 460, 200, 80], "pivot": [100,  20], "z": 0,
                     "joint_to_parent": [125, 250]},
     "leg_l_upper": {"bbox": [330, 530, 80, 180], "pivot": [ 50,  20], "z": 1,
                     "joint_to_parent": [ 30,  60]},
-    "leg_l_lower": {"bbox": [320, 720, 80, 200], "pivot": [ 50,  10], "z": 1,
+    "leg_l_lower": {"bbox": [320, 720, 80, 200], "pivot": [ 50,  10], "z": 2,
                     "joint_to_parent": [ 50, 160]},
-    "leg_r_upper": {"bbox": [580, 530, 80, 180], "pivot": [ 30,  20], "z": -1,
+    "leg_r_upper": {"bbox": [580, 530, 80, 180], "pivot": [ 30,  20], "z": 1,
                     "joint_to_parent": [170, 60]},
-    "leg_r_lower": {"bbox": [600, 720, 80, 200], "pivot": [ 30,  10], "z": -1,
+    "leg_r_lower": {"bbox": [600, 720, 80, 200], "pivot": [ 30,  10], "z": 2,
                     "joint_to_parent": [ 50, 160]},
-    "weapon":      {"bbox": [800, 350, 100, 350], "pivot": [ 50, 320], "z": -2,
+    "weapon":      {"bbox": [800, 350, 100, 350], "pivot": [ 50, 320], "z": 3,
                     "joint_to_parent": [ 40, 170]}
   }
 }
@@ -376,13 +380,29 @@ torso_upper (root, +y 朝下)
 
 ### 3.5.1 工作流：从 atlas.png 到 atlas.json
 
-1. **AI 生成 1 张 atlas.png** —— 见 §4 的 prompt（人形完整 T 姿势 + 武器悬于一侧 + 白底）
-2. **vision LLM 自动推断 bbox** —— 用 `tools/art/atlas_infer.py`（待写）调 vision API "返回每个关节的 [x,y,w,h] bbox"
-3. **人工校验 + 微调 pivot** —— 在 dev 场景里加叠图调试模式，每个 bbox + pivot 用绿框 + 红十字渲染，对照原图肉眼确认
-4. **保存 atlas.json**，放在 `art/units_skeletal/human/{unit_id}/atlas.json`
-5. **runtime 加载**：SkeletalUnitRig 读 atlas.png + atlas.json + rig.json 三个文件，建出 12 个 AtlasTexture，按 rig.json bone 层级挂
+1. **AI 生成 1 张 atlas.png** —— 见 §4 的 prompt（人形完整 T 姿势 + 武器悬于一侧 + 白底 + 严格无文字标签）
+2. **`tools/art/atlas_infer.py` 自动切图** —— 三阶段流水线：
+   1. **Pillow 4-邻 floodfill**（阈值 240，白底 → 区分 12 个 component），输出像素精确 bbox
+   2. **纯空间分类**（不调 LLM）：依靠 atlas 遵守 §4 prompt 的布局约束，按 y/x 位置 + h:w 比给每个 bbox 派标签：head=最高 y / weapon=最大 h:w / torso=上半最大面积 / pelvis=中带最矮 / 4 arms 在 pelvis 上方按 (y, x) 排序分 upper/fore + L/R / 4 legs 在下方同理
+   3. **几何启发缺省值**：每个 bone 的 pivot（关节中心）+ joint_to_parent（在父 bbox 内的接合点）按人体解剖常识算
+3. **顺手抠白底** —— 工具同时产出 `atlas_rgba.png`（runtime 用），调用 `keyout_white.py` 复用 v0.0.6 Phase 2.5 的 chroma-key 逻辑（`crop=False feather=0` 保持 bbox 不变）
+4. **人工校验 + 微调 pivot** —— `--debug-overlay overlay.png` 输出叠图（绿 bbox + 红十字 pivot + 标签），对照原图肉眼确认；如需精调直接编辑 atlas.json
+5. **保存** —— `art/units_skeletal/{race}/{unit_id}/{atlas.png, atlas_rgba.png, atlas.json}`
+6. **runtime 加载** —— SkeletalUnitRig 读 `data/rigs/<rig_id>.json` + `atlas.json` + `atlas_rgba.png` 三个文件，建出 12 个 AtlasTexture，按 rig.json bone 层级挂
+
+**典型 CLI**：
+
+```bash
+python3 tools/art/atlas_infer.py \
+    art/units_skeletal/human/h1_squire/atlas.png \
+    art/units_skeletal/human/h1_squire/atlas.json \
+    --rgba-out      art/units_skeletal/human/h1_squire/atlas_rgba.png \
+    --debug-overlay art/units_skeletal/human/h1_squire/atlas_overlay.png
+```
 
 > **关键约定**：rig.json 描述**骨骼/动画**（与角色/兵种**无关**，所有人形共用），atlas.json 描述**美术几何切图**（每个角色一份）。两者通过**同名 bone key**（torso_upper / arm_l_upper / ...）关联。
+>
+> **z 单一权威**：runtime 从 rig.json 读 z 值（atlas.json 也写了 z 仅用于操作员阅读 + atlas_infer 调试），避免双源不一致。
 
 ---
 
@@ -402,8 +422,13 @@ Render a single character in T-pose / spread pose:
   (4-5 o'clock direction), shoulders visible with depth
 - Pose: standing T-pose with arms extended sideways and slightly forward,
   legs apart at shoulder width, feet rooted, head looking forward
+
+ABSOLUTELY NO TEXT, NO LABELS, NO NUMBERS, NO ANNOTATIONS anywhere on the
+image. Do not write part names ("head", "torso", "weapon", ...) on the
+sprite or near it. The image must contain ONLY artwork pixels.
+
 - The 12 body parts MUST be visually separable with NO part touching
-  another (no overlap between adjacent parts):
+  another (gap >= 16 pixels of pure white between any two parts):
     1. head (with helmet)
     2. upper torso + chest plate
     3. pelvis + waist sash (DRAW AS A SEPARATE STRIP between torso and legs)
@@ -422,9 +447,12 @@ proportion (3 head-high body).
 
 Character: {CHARACTER_DESCRIPTION_FOR_THIS_UNIT}
 
-Critical: each body part must have at least 4-8 pixels of pure white
-space around it so that an automatic bounding-box extractor can
-isolate it. NO color bleeding between adjacent parts.
+Critical: each body part must have at least 16 pixels of pure white
+space around it so that an automatic 4-connected floodfill
+bounding-box extractor (tools/art/atlas_infer.py) can isolate it.
+NO color bleeding between adjacent parts. NO TEXT OR LABELS — the
+extractor will treat letter glyphs as additional components and
+break to ~70 components instead of 12.
 ```
 
 ### 4.2 H1 Squire 填空示例
@@ -446,7 +474,9 @@ crossguard."
 | Gemini 不严格按"分离布局" → 部件重叠/连体 | 多次重生 + 选最佳；缓解仍然不够 → §4.4 网格 prompt fallback |
 | 风格不一致（手臂卡通、头部写实） | atlas 单 prompt 一次生成 → 风格自然一致（vs 12 次独立生成） |
 | 武器位置/握法不对 | prompt 明确"武器单独画在角色一侧，不在手中"，runtime 用 weapon bone 自己拼上去 |
-| 颜色边界识别困难 | 部件间留白 4-8 px、单光源、纯白底 → vision LLM 与传统 cv（floodfill）都能切 |
+| 颜色边界识别困难 | 部件间留白 16+ px、单光源、纯白底 → Pillow 4-conn floodfill 像素精确切图（不依赖 LLM） |
+| AI 在图上画文字标签（"head" / "torso" / ...）→ 切成 ~70 个 component | prompt 顶部 ABSOLUTELY NO TEXT 约束 + atlas_infer `--min-component-px 200` 兜底过滤小碎块 |
+| LLM 12-way 标签分类 ~70% 准确（arm/leg/L/R 易混） | 不用 LLM 分类，改纯空间启发（atlas 受 prompt 约束布局规则化，空间分类一次过 12/12） |
 
 ### 4.4 网格 prompt fallback（如果贴身布局不行）
 
@@ -458,9 +488,10 @@ crossguard."
 
 ### 5.1 atlas.png 生成验收
 
-- [ ] 1024×1024 PNG，纯白底（边角像素 RGB ≥ 240）
-- [ ] 12 个关节肉眼可分（vision LLM analyze 能正确点名 12 个部件）
-- [ ] 部件间至少 4 px 白色间隙（无颜色粘连）
+- [ ] 1024×1024 PNG，纯白底（4 角像素 RGB ≥ 240）
+- [ ] **图上无任何文字 / 数字 / 标签**（letter glyph 会被 floodfill 切成额外 component）
+- [ ] 12 个关节肉眼可分（`atlas_infer.py --debug-overlay` 输出 12 个绿框，标签全部正确）
+- [ ] 部件间至少 16 px 白色间隙（floodfill 4-conn 不会把相邻部件粘成 1 个 component）
 - [ ] 朝向正确：角色面朝右下，肩膀有深度
 - [ ] 配色与 §1 该单位描述一致
 - [ ] 武器单独画在一侧（不在手里）
@@ -474,7 +505,7 @@ crossguard."
 ### 5.3 runtime 4 动画验收
 
 - [ ] idle / walk / attack / death 各截 1 帧 → vision QA 通过 §3.3 表中"应当看见的动作特征"
-- [ ] facing 镜像（左下朝向）截图 → 武器 + z 顺序自动反转
+- [ ] facing 镜像（左下朝向）截图 → 整个 rig 通过 `_skeletal.scale.x *= -1` 翻转（z 数据不动，仅几何镜像）
 - [ ] 与上一版（v0.0.6 PoC，6 骨）对比 → 肘关节 / 膝关节 / 腰部摆动至少有一处肉眼可辨
 
 ---
@@ -483,8 +514,8 @@ crossguard."
 
 | 用途 | v0.0.4 sprite_frames | v0.0.6 SkeletalUnitRig |
 |---|---|---|
-| 文件位置 | `art/units/human/h{1..8}_*_{idle,walk,attack,death}_*.png`（80 张） | `art/units_skeletal/human/h{1..8}_*/atlas.png` + `atlas.json`（10 单位 × 2 = 20 文件） |
-| 数据驱动 | UnitData.sprite_frames=null → UnitSpriteLoader.get_sprite_frames | UnitData.rig_id="human_basic_v1" → SkeletalUnitRig |
+| 文件位置 | `art/units/human/h{1..8}_*_{idle,walk,attack,death}_*.png`（80 张） | `art/units_skeletal/human/h{1..8}_*/{atlas.png, atlas_rgba.png, atlas.json}`（10 单位 × 3 = 30 文件）+ `data/rigs/human_v2.json`（共享 1 份） |
+| 数据驱动 | UnitData.sprite_frames=null → UnitSpriteLoader.get_sprite_frames | UnitData.rig_id="human_v2" + atlas.json 存在 → UnitBase 走 SkeletalUnitRig 路径（`human_basic_v1` 已 deprecated 仅保留只读） |
 | 保留策略 | **保留**作为历史 / 美术对比基线，不再使用 | 新版主用 |
 | 切换方式 | UnitData 加 `render_mode: enum {SPRITE_FRAMES, SKELETAL}`，默认 SKELETAL；老 .tres 显式改为 SPRITE_FRAMES 仍可继续走老路径 | 默认路径 |
 
