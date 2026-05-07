@@ -11,6 +11,166 @@
 
 ---
 
+## v0.0.16 — 战斗结算面板 T122-F：失败仗 MVP 配色变体
+
+**交付日期**：2026-05-07
+**对应里程碑**：M1 T122-F（BattleResultPanel polish，T122 系列第 5 个小版本）
+**Git HEAD**：待 backfill
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：让胜利和失败仗的 MVP 行有不同视觉调式 —— 胜利"英雄登场"（暖金 + 弹性 + 金光闪烁），失败"沉默纪念"（银蓝 + 缓淡入 + 无闪光）。** v0.0.15 T122-D 给 MVP 行加了入场动画，但**胜负通用同一动画 + 同一配色** —— 不管赢输都是金色 tag + 弹入 + 金光，输了的局氛围被"金光闪闪"破坏。本版按 `_last_result` 分支：胜利保持 v0.0.15 完整 3 阶段 fanfare；失败走 2 阶段沉重路线（无闪光 stage 2）+ 银蓝色 tag/name + 更慢 + 无 overshoot。让"输了但你的法师 carry 了"的成就感和"赢了你的骑士开无双"的爽感**视觉上不会混淆**。
+
+#### 视觉对比
+
+```
+                    胜利路径（v0.0.15）              失败路径（v0.0.16，新）
+─────────────────────────────────────────────────────────────────────────
+Stage 0 (delay)     0.30s 等待                       0.30s 等待（同步 anchor）
+Stage 1 (pop-in)    0.25s scale 0.6→1                 0.40s scale 0.85→1
+                    TRANS_BACK (overshoot ~0.10)     TRANS_QUAD (无 overshoot)
+Stage 2 (flash)     0.30s tag gold→white→gold        ❌ 跳过
+─────────────────────────────────────────────────────────────────────────
+总时长              0.85s                            0.70s
+tag 颜色            暖金 (0.96, 0.85, 0.30)          银蓝 (0.85, 0.88, 0.93)
+name 颜色           暖金 (0.96, 0.85, 0.30)          银白 (0.88, 0.91, 0.95)
+心理感受            "勋章颁发"                       "战后默哀"
+```
+
+#### 模块 A — `_animate_mvp_entrance` 分支
+
+`scripts/ui/battle_result_panel.gd` 的 `_animate_mvp_entrance` 方法读 `_last_result`（show_result 入口设的），分支两条路径：
+
+```gdscript
+var is_victory: bool = _is_victory_outcome()  # 默认 true（无 result）
+var start_scale: Vector2 = MVP_ANIM_POPIN_START_SCALE if is_victory \
+        else MVP_ANIM_DEFEAT_POPIN_START_SCALE
+var popin_duration: float = MVP_ANIM_POPIN_DURATION_S if is_victory \
+        else MVP_ANIM_DEFEAT_POPIN_DURATION_S
+...
+if is_victory:
+    # TRANS_BACK + parallel scale + Stage 2 flash
+else:
+    # TRANS_QUAD + parallel scale + 无 Stage 2
+```
+
+胜利路径**完全不变**（v0.0.15 行为零回归）；失败路径是**新增分支**，没新加 stage，只是省略了 stage 2。
+
+#### 模块 B — 关键设计：`font_color` override 而非 modulate 染色
+
+最初设计想用 `modulate=Color(0.78, 0.82, 0.88)` 把 tag 染成银色。**第一次 capture 验证发现 tag 仍显示金色**：modulate 是**乘性**color filter，与 inline 设的 gold `font_color`（0.96, 0.85, 0.30）相乘 = 浊黄色，不是银色。要真换成银色必须**替换** `font_color` 本身。
+
+修正：加 `_apply_outcome_palette()` 方法，按 outcome 给 tag + name labels 调 `add_theme_color_override("font_color", ...)`：
+
+```gdscript
+const COLOR_MVP_NAME: Color = Color(0.96, 0.85, 0.30)         # warm gold (victory)
+const COLOR_MVP_TAG_DEFEAT_FONT: Color = Color(0.85, 0.88, 0.93)   # silver-blue (defeat)
+const COLOR_MVP_NAME_DEFEAT_FONT: Color = Color(0.88, 0.91, 0.95)  # silver-white (defeat)
+
+func _apply_outcome_palette() -> void:
+    var tag_color = COLOR_MVP_NAME if is_victory else COLOR_MVP_TAG_DEFEAT_FONT
+    _mvp_tag_label.add_theme_color_override("font_color", tag_color)
+    var name_color = COLOR_MVP_NAME if is_victory else COLOR_MVP_NAME_DEFEAT_FONT
+    _mvp_name_label.add_theme_color_override("font_color", name_color)
+```
+
+在 `_populate_mvp_row` 中调，**早于 `_animate_mvp_entrance`**：保证第一帧渲染就用对的 font color，动画再 tint modulate（仍然只在 victory 走 flash）。
+
+修正后像素采样：(148, 162, 184) RGB —— B>G>R 冷蓝调，肉眼银色，与设计一致（0.85·256≈218 但 tag modulate alpha=0.85 + dark panel 背景导致最终采样 148）。
+
+#### 模块 C — 测试 inspector 扩展
+
+`get_mvp_display()` 加两个新字段：
+
+| 字段 | 来源 | 用途 |
+|---|---|---|
+| `tag_font_color: Color` | `_mvp_tag_label.get_theme_color("font_color")` | 真实视觉色（不被 modulate 影响） |
+| `name_font_color: Color` | `_mvp_name_label.get_theme_color("font_color")` | 同上 |
+
+测试断言改用 font_color 而非 modulate —— 因为 modulate.b=0.88 不能可靠保证"看到银色"，必须验证 font_color override 真切到位。
+
+`_is_victory_outcome()` 公共逻辑：`return _last_result != "defeat"` —— 默认 true（构造后未调 show_result 时也是金色），仅显式 `defeat` 切换。
+
+#### 模块 D — milestone_capture `--force-defeat` 参数
+
+`tools/visual_qa/milestone_capture.gd` 加 `--force-defeat` flag：在 frame 600 时主动调 `battle._finish_battle("defeat")` 触发 EventBus.battle_ended。**实际验证发现此路径不可靠**：4× 速度切换让自然胜利常常先于 frame 600 到达，guard `_battle_active` 早已 false。
+
+**最终验收用独立脚本** `tools/visual_qa/capture_defeat_panel.gd`：直接构造 BattleResultPanel + 注入合成 stats，绕开整个 BattleScene 战斗循环。3 frame 足够覆盖 stage 0/1/稳态，验证目标明确（验证配色，不是验证战斗流）。
+
+`--force-defeat` flag 仍然保留 —— 但作为可选辅助手段，不作主验收。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+#### 代码 / 测试
+
+| 文件 | 类型 | 说明 |
+|---|---|---|
+| `scripts/ui/battle_result_panel.gd` | 改动 | +5 个新 const（DEFEAT_POPIN_DURATION_S / DEFEAT_POPIN_START_SCALE / DEFEAT_TOTAL_S / TAG_DEFEAT_FONT / NAME_DEFEAT_FONT）；`_is_victory_outcome` / `_mvp_tag_rest_color` / `_apply_outcome_palette` 三个 helper；`_animate_mvp_entrance` 分支 victory/defeat；`_reset_mvp_anim_props` 用 `_mvp_tag_rest_color()` 选色；`_populate_mvp_row` 在 animate 前调 `_apply_outcome_palette`；`get_mvp_display` 加 `is_victory` / `tag_font_color` / `name_font_color` 三字段 |
+| `tests/unit/test_battle_result_panel.gd` | 改动 | 现有 26 case 不变，新增 6 个 defeat case：tag font 银 / name font 银 / victory tag font 金 / 起始 scale=0.85 / 胜负切换重绘配色 / 失败 settle 不在 flash peak / defeat const 锁定 |
+| `tools/visual_qa/milestone_capture.gd` | 改动 | +`--force-defeat` flag + frame 600 时调 `battle._finish_battle("defeat")`（可选辅助路径） |
+| `tools/visual_qa/capture_defeat_panel.gd` | **新建** | 独立 SceneTree 脚本：直接 BattleResultPanel + 合成 stats 注入 → 3 frame capture（preanim/popin/steady） |
+
+测试总数：**458 → 464**（+6）3 轮稳定全过。Asserts +18 至 3177。
+
+#### 验收资源
+
+`build/v016_defeat_panel_*.png`（3 张，由 `tools/visual_qa/capture_defeat_panel.gd` 生成，bypass BattleScene）。`v016_defeat_panel_steady_f090.png` 经 Vision QA 验证 + 像素采样：
+
+- 标题 "DEFEAT" 红色 ✓（v0.0.9 既有，未变）
+- MVP tag 像素 RGB (148, 162, 184) — B>G>R 冷蓝调，**银蓝色** ✓（Gemini 因低饱和度误判"warm yellow"，像素采样确认正确，符合 critical context 已知 Vision QA 缺陷）
+- "Field Priest" name 银白色（Vision QA 描述 "white"） ✓
+- microline `K 2 · D 146 · T 0` ✓
+- 整体冷色调与红色 DEFEAT 标题协调 ✓
+
+实战 stats：MVP=Field Priest, score=346.0 (= 2×100 + 146×1 + 0×0.3) — 输了的局法师抢救式输出 + 两次击杀拿 MVP，符合"哪怕输了也有 carry 选手"的设计意图。
+
+#### 文档
+
+- `RELEASE_NOTES.md`：本章节
+- `docs/10-development-plan/task-backlog.md`：T122-F 入表
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+主菜单 → 任一战 → 战斗 → **失败时**：
+
+- **看到沉重的 MVP 入场**：MVP 行延迟 0.30s（与胜利同步 anchor）→ 缓慢淡入 0.40s（无弹性 overshoot）→ tag/name 直接显示银蓝/银白色，**无金光闪烁**；
+- **整体氛围统一**：DEFEAT 红标题 + 银色 MVP 行 + 冷灰 microline 形成完整的"战后默哀"美学，不会出现"输了但 MVP 行还在金光闪闪"的违和感；
+- **重玩反败为胜配色重绘**：失败 → Restart → 胜利 → MVP tag/name 自动**重新painted 金色**（`_apply_outcome_palette` 在 `_populate_mvp_row` 每次都调，无残留）；
+- **测试关验证**：Standard 5v5 默认是友军占优，玩家自然玩到失败的概率较低，但代码路径已通过独立 capture + 单测覆盖。
+
+操作差异 vs. v0.0.15：仅失败仗的 MVP 行视觉调式不同，胜利仗 100% 不变。
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+| 占位 | 现状 | 计划替换 |
+|---|---|---|
+| `--force-defeat` 不可靠 | 4× 速度切换让自然胜利可能先于 frame 600 到达 | 后续若需要更稳的实战失败 capture，加一个反向阵容 SQUAD_PRESET（敌方 8 个对友军 2 个）作为专门的"失败演示关" |
+| 银蓝调 (0.85, 0.88, 0.93) 写死 | 配色锁进 const | M3 主题系统时抽到 Theme resource，让产品调试 |
+| 失败入场仍是淡入 + 无 overshoot | 已比胜利路径"沉重" | 极致方案：可加一个"slow shake"微抖动暗示挫败感，但需要先观察玩家反馈是否"过分挫败" |
+| Defeat 没有银光闪烁对应物 | 完全省略 stage 2 | 若后续觉得"失败仗 MVP 完全没视觉重点"可加一个"低调的银色淡入光晕"（一次脉冲，强度比胜利金光低 50%），但**不在本版** |
+| outcome 仅 victory/defeat | 二分 | 若加"draw"（双方同时全灭）等 outcome，需扩 `_apply_outcome_palette` 三分（中性铜色？） |
+
+---
+
+### 5. 下一个版本计划做什么？
+
+候选（按优先级）：
+
+- **T122-E**：MVP 行加分数进度条 —— 直观看到该 MVP 离"满分上限"多远（需先定义满分上限，产品决策）。
+- **T120-F**：HUD 顶栏战时滚动伤害数字 —— `EventBus.unit_damaged` 触发瞬时浮字（pure addition 不动 unit_base.gd）。
+- **T122-G**：MVP 行加"近距离动作循环"—— 头像不再是静态 idle 帧而是循环走 idle 动画（要能加载 SpriteFrames，工作量中等）。
+- **T140 / T121**：选中轮廓 + 战术指令面板 —— 等另一会话 unit_base.gd 改动落地。
+
+---
+
 ## v0.0.15 — 战斗结算面板 T122-D：MVP 入场动画
 
 **交付日期**：2026-05-07

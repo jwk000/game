@@ -62,11 +62,12 @@
 | T122-B 结算面板分阵营详情列 | ✅ | v0.0.12 | header row "Allies · Enemies" + 5 dual formatter（双值 ` · ` 分隔，敌方数据复用 v0.0.9 stats dict）+ 单边独立降级 "—" + 2 新单测 |
 | T122-C 结算面板 MVP Unit 行 | ✅ | v0.0.14 | BattleMvpScorer (RefCounted+static, 公式 kills×100+dmg_dealt×1.0+dmg_taken_alive×0.3) + BattleScene per-unit stats 累加器 + BattleResultPanel MVP badge（60×60 头像+暖金名字+冷灰 K/D/T microline）+ 17 scorer 新单测 + 6 panel 新单测 |
 | T122-D MVP 入场动画 | ✅ | v0.0.15 | BattleResultPanel 三阶段 Tween：0.30s 延迟 + 0.25s scale+alpha 弹入 (TRANS_BACK) + 0.30s tag gold→white→gold 闪烁；pivot 居中 + tween 生命周期管理（重 show_result 干净 kill 旧 tween）+ skip_mvp_animation_to_end 测试 helper + 7 新单测 |
+| T122-F 失败仗 MVP 配色变体 | ✅ | v0.0.16 | BattleResultPanel `_animate_mvp_entrance` 分支 victory/defeat：胜利保持 v0.0.15 完整 3 阶段；失败走 2 阶段（无闪光）+ 银蓝色 tag/name (font_color override 而非 modulate) + 0.40s 缓淡入 + TRANS_QUAD 无 overshoot；`_apply_outcome_palette` + `capture_defeat_panel.gd` 独立 capture + 6 新单测 |
 | T123 暂停 + 慢放系统 | ✅ | v0.0.8 | TimeManager (0/0.5/1/2/4×) + SpeedPanel + 28 单测 |
 | T130 三张测试关 | ✅ | v0.0.10 | SQUAD_PRESETS + 3 inherited .tscn + MainMenu 重做 + 8 单测 |
 | T131-T132 Quality Gate | ⏸️ | - | 调优 + 验收（依赖 T130 玩家盲测） |
 
-**测试覆盖**：458 GUT 单元测试通过（v0.0.15）。
+**测试覆盖**：464 GUT 单元测试通过（v0.0.16）。
 
 **已交付版本**：
 - v0.0.1（commit `69556e7`）：M0 完整 + M1 部分（寻路 + 数据 + APK + 真机）
@@ -81,6 +82,7 @@
 - v0.0.13（commit `433cece`）：T120-D HUD 速度倍率持续显示（SpeedLabel + 4 档色彩语义 + 三 EventBus 信号订阅 + 11 新单测）
 - v0.0.14（commit `06b94fe`）：T122-C 战斗结算面板 MVP Unit 行（BattleMvpScorer 计分公式 + BattleScene per-unit stats 累加器 + BattleResultPanel MVP badge 头像名字 K/D/T microline + 17 scorer 新单测 + 6 panel 新单测）
 - v0.0.15（commit `40f7533`）：T122-D MVP 入场动画（BattleResultPanel 三阶段 Tween：0.30s 延迟 + 0.25s 弹入 + 0.30s 闪烁，pivot 居中 + tween 生命周期管理 + skip_mvp_animation_to_end 测试 helper + 7 新单测）
+- v0.0.16（commit 待 backfill）：T122-F 失败仗 MVP 配色变体（BattleResultPanel outcome-aware 分支：胜利保持 v0.0.15；失败走 2 阶段无闪光 + 银蓝色 font_color override + 0.40s 缓淡入 + TRANS_QUAD + capture_defeat_panel.gd 独立验收脚本 + 6 新单测）
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 
