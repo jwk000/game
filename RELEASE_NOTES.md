@@ -11,6 +11,146 @@
 
 ---
 
+## v0.0.18 — 浮字水平错位（T120-G）
+
+**交付日期**：2026-05-07
+**对应里程碑**：M1 T120-G（HUD 战时反馈 polish，T120 系列第 6 个小版本）
+**Git HEAD**：待 backfill
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：让连击时多个浮字水平错位散开，而不是叠在同一直线上飘升。** v0.0.17 浮字 spawn 直接用 `unit.global_position + (0, -40)`，同单位 0.6s 内被连续击中 N 次时 N 个浮字垂直叠加 —— 后浮字遮住前浮字，玩家只能读到最新一次伤害。本版加 spawn-time jitter：水平 `±15px`、垂直 `0..-10px`，让同单位连击的浮字"散开"形成一片可读的"popcorn cloud"，每个数字都能被瞄到。
+
+#### 视觉对比
+
+```
+v0.0.17（同 unit 多次连击）          v0.0.18（jitter 散开）
+                                            -19
+                                          -34
+        -19                                          -36
+        -34          (3 数叠在一线，                    -41
+        -36           读不到底下)                               -28
+        -41
+        -28
+```
+
+#### 模块 A — `FloatingDamageLabel.compute_spawn_jitter`
+
+`scripts/ui/floating_damage_label.gd` 加一个 static helper：
+
+```gdscript
+const JITTER_HORIZONTAL_PX: float = 15.0
+const JITTER_VERTICAL_MAX_PX: float = 10.0
+
+static func compute_spawn_jitter(rng: RandomNumberGenerator = null) -> Vector2:
+    var x: float
+    var y: float
+    if rng != null:
+        x = rng.randf_range(-JITTER_HORIZONTAL_PX, JITTER_HORIZONTAL_PX)
+        y = rng.randf_range(-JITTER_VERTICAL_MAX_PX, 0.0)
+    else:
+        x = randf_range(-JITTER_HORIZONTAL_PX, JITTER_HORIZONTAL_PX)
+        y = randf_range(-JITTER_VERTICAL_MAX_PX, 0.0)
+    return Vector2(x, y)
+```
+
+**两个关键设计**：
+
+1. **接受可选 RNG**：null 默认走全局 randf（生产路径，视觉噪声不需要确定性）；测试可以传 seeded RNG 验证范围 + 确定性。
+2. **Y 轴 negative-only**：`(0, -10)` 而非 `(-10, 10)`。理由：jitter 后浮字位置不能比"unit head 默认 y" 更低（否则会和 HP bar 抢注意力），但可以更高（错落）。
+
+#### 模块 B — `BattleScene._spawn_floating_damage_label` 调用 jitter
+
+```gdscript
+func _spawn_floating_damage_label(unit: UnitBase, amount: int) -> void:
+    ...
+    var jitter: Vector2 = FloatingDamageLabel.compute_spawn_jitter()
+    label.global_position = unit.global_position \
+            + Vector2(0, FLOATING_DMG_OFFSET_Y) + jitter
+    label.setup(amount)
+```
+
+只在 spawn 一帧加 jitter，之后浮字按原方式飘升 0.6s。每次 spawn 独立采样，不需要追踪上次位置。
+
+#### 模块 C — 范围设计：±15px / ±10px
+
+为什么不是更大的范围（比如 ±30px）？:
+
+- 单位 sprite 大约 80×80px，headspace 也就 ±40px。jitter ≥ 30 会让浮字"飘到隔壁单位上方"，玩家分不清是谁挨揍。
+- ±15 是经过 capture 测试找到的甜蜜点：足够让连击错落开（看 v0.0.18 capture 帧里 `-14 / -40 / -34 / -17` 4 个浮字明显散开）但 anchor 仍清晰指向 victim。
+- Y `0..-10` 比 X 范围更小因为 Y 上飘已经有 50px 主动作，再加大 Y 抖动会让"飘升"轨迹模糊。
+
+#### 模块 D — 确定性 RNG 的预留价值
+
+为什么 helper 接受 RNG 而不是直接用全局 `randf`？测试需要确定性是直接动机；**更长远的动机**是 M3 的"对战录像/回放"功能 —— 玩家分享一场录像，回放时同一战局必须呈现一致的视觉（包括浮字位置）。如果 jitter 用全局 randf，每次回放浮字位置都不同，破坏录像的"重现感"。把 RNG 注入做成可选，让未来录像系统可以传入 deterministic seed，**当前不实装但接口已开**。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+#### 代码 / 测试
+
+| 文件 | 类型 | 说明 |
+|---|---|---|
+| `scripts/ui/floating_damage_label.gd` | 改动 | +2 const (JITTER_HORIZONTAL_PX / JITTER_VERTICAL_MAX_PX) + 静态方法 `compute_spawn_jitter(rng)` |
+| `scripts/battle/battle_scene.gd` | 改动 | `_spawn_floating_damage_label` 调 helper 加 jitter 到 spawn position |
+| `tests/unit/test_floating_damage_label.gd` | 改动 | 现有 13 case 不变，新增 6 个 jitter case：x 范围（200 sample）/ y 仅非正（200 sample）/ 同 seed 确定性 / 不同 seed 分歧 / null RNG 也在范围内 / const 锁定 |
+
+测试总数：**477 → 483**（+6）3 轮稳定全过。Asserts +28 至 3257。
+
+#### 验收资源
+
+`build/v018_jitter_*.png`（20 张，由 `tools/visual_qa/milestone_capture.gd --tag=v018_jitter --scene=res://scenes/test_battles/standard_5v5.tscn` 生成）。`v018_jitter_timeline_f0410.png` 经肉眼对比 v0.0.17 同 frame：
+
+- v0.0.17 frame 410 浮字：`-44 / -19 / -36 / -15 / -15` 部分集中在中央纵线
+- v0.0.18 frame 410 浮字：`-14 / -40 / -34 / -17` **明显水平散开**，没有任何两个数字处于同一垂直线
+- jitter 在 4 个浮字中提供了清晰的视觉错落 ✓
+
+由于 RNG 是非确定性的，每次 capture run 浮字位置都会变 —— 单帧验收锁的是"散开 pattern"特征，不是精确像素位置。
+
+#### 文档
+
+- `RELEASE_NOTES.md`：本章节
+- `docs/10-development-plan/task-backlog.md`：T120-G 入表
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+主菜单 → 任一战 → 战斗中：
+
+- **看到散开的浮字 cloud**：连续被击中的单位头顶不再叠浮字，而是水平错落散开成"popcorn 云"，每次伤害都能读到；
+- **anchor 仍清晰**：±15 抖动幅度小，玩家仍知道每个浮字属于哪个单位；
+- **多 unit 同时被击**：每个 unit 的 cloud 独立散开，不会互相串色（颜色 tier 锁定 amount，与 jitter 无关）。
+
+操作差异 vs. v0.0.17：仅浮字 spawn 位置带随机偏移，其他视觉/逻辑全部不动。
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+| 占位 | 现状 | 计划替换 |
+|---|---|---|
+| 全局 randf RNG | `compute_spawn_jitter(null)` 走 `randf_range` | M3 录像系统给 BattleScene 注入 seeded RNG，所有 jitter 走同 RNG 实现回放一致 |
+| jitter 范围写死 | const 锁定 ±15 / -10 | M3 主题系统时抽出，让设计调试 |
+| 仅 spawn-time jitter | 浮字飘升轨迹仍是直线 | T120-H 候选：加微弱 horizontal sway（±2px sin 摆动），让每个浮字飘升时也有曲线 |
+| Y bias 单向 | 仅向上 (0..-10) | 若产品反馈"过于规则"，可改成正负对称但限制在 ±5（避免与 HP bar 冲突） |
+
+---
+
+### 5. 下一个版本计划做什么？
+
+候选（按优先级）：
+
+- **T120-H**：浮字横向 sin sway —— 飘升过程中加 ±2-3px 横摇，让 0.6s 上飘轨迹不是直线（更"popcorn"质感）。
+- **T122-E**：MVP 行加分数进度条（依赖产品决策"满分上限"）。
+- **T122-G**：MVP 行头像换 idle 动画循环（要加载 SpriteFrames）。
+- **T140 / T121**：选中轮廓 + 战术指令面板 —— 等另一会话 unit_base.gd 改动落地。
+
+---
+
 ## v0.0.17 — 战时浮动伤害数字（T120-F）
 
 **交付日期**：2026-05-07
