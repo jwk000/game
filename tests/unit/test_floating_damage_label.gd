@@ -243,3 +243,72 @@ func test_jitter_constants_locked():
 		float(LabelScript.JITTER_VERTICAL_MAX_PX), 10.0, 0.001,
 		"vertical jitter max is 10px (negative-bias only)"
 	)
+
+
+# ─── In-Flight Sway (v0.0.19 T120-H) ─────────────────────────────────
+
+
+func test_sway_offset_zero_at_t_equals_zero_no_phase():
+	# At elapsed=0 with phase=0, sin(0)=0 → no horizontal offset.
+	# Locks the spawn-time anchor: a label's first frame is at its
+	# base X, not displaced.
+	var off: float = LabelScript.compute_sway_offset(0.0, 0.0)
+	assert_almost_eq(off, 0.0, 0.001,
+		"sway offset must be 0 at elapsed=0, phase=0")
+
+
+func test_sway_offset_within_amplitude_bounds():
+	# Sample 200 (elapsed, phase) pairs across the lifetime — every
+	# offset must stay within ±SWAY_AMPLITUDE_PX (3 px).
+	for i in range(200):
+		var t: float = float(i) / 200.0 * 0.6  # spread over 0.6s lifetime
+		var phase: float = float(i) * 0.123    # arbitrary phase walk
+		var off: float = LabelScript.compute_sway_offset(t, phase)
+		assert_true(
+			abs(off) <= 3.0 + 0.001,
+			"sway offset must stay within ±3px (got %.3f at t=%.3f)" % [off, t]
+		)
+
+
+func test_sway_peaks_at_quarter_period():
+	# At elapsed = SWAY_PERIOD_S / 4 (= 0.1s), sin(omega * t) = sin(π/2) = 1
+	# so the offset must be at +SWAY_AMPLITUDE_PX. Locks the math.
+	var quarter_period: float = 0.4 / 4.0  # 0.1s
+	var off: float = LabelScript.compute_sway_offset(quarter_period, 0.0)
+	assert_almost_eq(off, 3.0, 0.001,
+		"sway peaks at +amplitude at t=period/4 with phase=0")
+
+
+func test_sway_completes_full_cycle_at_period():
+	# At elapsed = SWAY_PERIOD_S (= 0.4s), sin(2π) = 0 — back to the
+	# start of the next cycle.
+	var off: float = LabelScript.compute_sway_offset(0.4, 0.0)
+	assert_almost_eq(off, 0.0, 0.001,
+		"sway returns to 0 at t=period (full cycle)")
+
+
+func test_sway_phase_offset_shifts_curve():
+	# Different phases at the same elapsed time produce different
+	# offsets — guards against a regression that ignores the phase
+	# parameter.
+	#
+	# Pick phases (0, π) which are antipodes — sin(x) and sin(x + π)
+	# are guaranteed to differ by 2*sin(x) in magnitude regardless of
+	# x. Avoid (0, π/2) because for some elapsed times those happen
+	# to produce equal magnitudes (e.g. sin(π/4) == sin(3π/4)).
+	var off_a: float = LabelScript.compute_sway_offset(0.05, 0.0)
+	var off_b: float = LabelScript.compute_sway_offset(0.05, PI)
+	assert_true(abs(off_a - off_b) > 0.5,
+		"phase=0 and phase=π must produce visibly different offsets "
+		+ "at the same elapsed time (got %.3f vs %.3f)" % [off_a, off_b])
+
+
+func test_sway_constants_locked():
+	assert_almost_eq(
+		float(LabelScript.SWAY_AMPLITUDE_PX), 3.0, 0.001,
+		"sway amplitude is 3px (sub-jitter range, reads as motion not displacement)"
+	)
+	assert_almost_eq(
+		float(LabelScript.SWAY_PERIOD_S), 0.4, 0.001,
+		"sway period is 0.4s (~1.5 cycles per 0.6s lifetime)"
+	)
