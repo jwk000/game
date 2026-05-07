@@ -15,7 +15,7 @@
 
 **交付日期**：2026-05-07
 **对应里程碑**：M1 T120-D（HUD 顶栏 enhancement，T120 系列第 4 个小版本）
-**Git HEAD**：（待 commit 回填）
+**Git HEAD**：`433cece`
 
 ---
 
