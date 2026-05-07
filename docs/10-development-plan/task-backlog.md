@@ -65,11 +65,12 @@
 | T122-F 失败仗 MVP 配色变体 | ✅ | v0.0.16 | BattleResultPanel `_animate_mvp_entrance` 分支 victory/defeat：胜利保持 v0.0.15 完整 3 阶段；失败走 2 阶段（无闪光）+ 银蓝色 tag/name (font_color override 而非 modulate) + 0.40s 缓淡入 + TRANS_QUAD 无 overshoot；`_apply_outcome_palette` + `capture_defeat_panel.gd` 独立 capture + 6 新单测 |
 | T120-F 战时浮动伤害数字 | ✅ | v0.0.17 | FloatingDamageLabel (Node2D+Label child) + 三档分级（≤29 白 22pt / 30-79 橙 28pt / ≥80 红 36pt）+ 描边 4px + 双轨 Tween 0.6s 淡出 + 上飘 50px 自释放 + BattleScene._on_any_unit_damaged hook + milestone_capture 新增 410/430/450 midfight frames + 13 新单测 |
 | T120-G 浮字水平错位 | ✅ | v0.0.18 | FloatingDamageLabel.compute_spawn_jitter(rng?) 静态 helper：水平 ±15px + 垂直 0..-10px (negative-only)；可选 RNG 参数为未来录像系统留接口；BattleScene._spawn_floating_damage_label spawn 时 +jitter；6 新单测覆盖范围 / 确定性 / null fallback |
+| T120-H 浮字飘升曲线 | ✅ | v0.0.19 | FloatingDamageLabel.compute_sway_offset(elapsed, phase) 静态 sin helper + `_process` 驱动 X 摆动；振幅 3px + 周期 0.4s（生命周期内 1.5 cycles）+ 每浮字独立随机 phase 避免 lockstep；6 新单测覆盖 sin 数学 + phase 区分 |
 | T123 暂停 + 慢放系统 | ✅ | v0.0.8 | TimeManager (0/0.5/1/2/4×) + SpeedPanel + 28 单测 |
 | T130 三张测试关 | ✅ | v0.0.10 | SQUAD_PRESETS + 3 inherited .tscn + MainMenu 重做 + 8 单测 |
 | T131-T132 Quality Gate | ⏸️ | - | 调优 + 验收（依赖 T130 玩家盲测） |
 
-**测试覆盖**：483 GUT 单元测试通过（v0.0.18）。
+**测试覆盖**：489 GUT 单元测试通过（v0.0.19）。
 
 **已交付版本**：
 - v0.0.1（commit `69556e7`）：M0 完整 + M1 部分（寻路 + 数据 + APK + 真机）
@@ -87,6 +88,7 @@
 - v0.0.16（commit `130dd62`）：T122-F 失败仗 MVP 配色变体（BattleResultPanel outcome-aware 分支：胜利保持 v0.0.15；失败走 2 阶段无闪光 + 银蓝色 font_color override + 0.40s 缓淡入 + TRANS_QUAD + capture_defeat_panel.gd 独立验收脚本 + 6 新单测）
 - v0.0.17（commit `9d92d07`）：T120-F 战时浮动伤害数字（FloatingDamageLabel Node2D + 三档分级配色 + 描边 + 双轨 Tween 自释放 + BattleScene hook + milestone_capture midfight frames + 13 新单测）
 - v0.0.18（commit `7c0d634`）：T120-G 浮字水平错位（compute_spawn_jitter 静态 helper + 可选 RNG 参数为未来录像系统留接口 + 水平 ±15px / 垂直 0..-10px negative-only + 6 新单测）
+- v0.0.19（commit 待 backfill）：T120-H 浮字飘升曲线（compute_sway_offset 静态 sin helper + `_process` 驱动 X 摆动 + 振幅 3px / 周期 0.4s / 每浮字独立随机 phase + 6 新单测）
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 

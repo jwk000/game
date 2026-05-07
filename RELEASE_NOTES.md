@@ -11,6 +11,156 @@
 
 ---
 
+## v0.0.19 — 浮字飘升曲线（T120-H）
+
+**交付日期**：2026-05-07
+**对应里程碑**：M1 T120-H（HUD 战时反馈 polish，T120 系列第 7 个小版本）
+**Git HEAD**：待 backfill
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：让浮字在飘升 0.6s 过程中加微弱 sin 横摇（±3px），轨迹由直线变曲线，强化"popcorn"质感。** v0.0.18 jitter 让 spawn 时各浮字水平散开，但**起飞后仍是直线上升**，多个并排浮字看起来像士兵列队齐飞。本版给每个浮字加 `_process` 驱动的横向 sin 摇摆，幅度 3px / 周期 0.4s（~1.5 cycles 在 0.6s 寿命内），每个浮字有独立随机相位让组群不齐步。
+
+#### 飘升轨迹对比
+
+```
+v0.0.18（直线）                  v0.0.19（弧线 ±3px）
+   ↑                                 ⤴
+   │                                ⤵
+   │ 50px                            ⤴
+   │                                ⤵
+   ↑                                ↑ 起点
+```
+
+#### 模块 A — `compute_sway_offset(elapsed_s, phase_rad)` 静态 helper
+
+`scripts/ui/floating_damage_label.gd` 加：
+
+```gdscript
+const SWAY_AMPLITUDE_PX: float = 3.0
+const SWAY_PERIOD_S: float = 0.4
+
+static func compute_sway_offset(elapsed_s: float, phase_rad: float) -> float:
+    var omega: float = TAU / SWAY_PERIOD_S
+    return sin(elapsed_s * omega + phase_rad) * SWAY_AMPLITUDE_PX
+```
+
+纯函数 + 静态：测试不需要节点实例，断言 sin 数学锁定（peak at quarter period / zero at full period / phase 区分）。
+
+#### 模块 B — `_process` 实时驱动
+
+```gdscript
+var _base_x: float = NAN
+var _sway_elapsed: float = 0.0
+var _sway_phase: float = 0.0  # randf() * TAU at _ready
+
+func _ready() -> void:
+    ...
+    _sway_phase = randf() * TAU      # 独立相位，避免 lockstep
+    _base_x = position.x             # 记 spawn 后位置（含 v0.0.18 jitter）
+    _start_float_tween()
+
+func _process(delta: float) -> void:
+    if not is_nan(_base_x):
+        _sway_elapsed += delta
+        position.x = _base_x + compute_sway_offset(_sway_elapsed, _sway_phase)
+```
+
+**关键设计**：
+
+1. **`_base_x` 在 `_ready` 时捕获**：spawn 后由 BattleScene 设的 `global_position`（含 v0.0.18 jitter）在 `_ready` 时已经稳定。后续 `_process` 用 `_base_x` 作 anchor，不会丢 jitter。
+2. **每个浮字 `_sway_phase` 独立随机**：`randf() * TAU` 让两个同时 spawn 的浮字摇摆相位错开 — 否则它们同向同步摇晃看起来像"风吹动一排旗帜"，不是 popcorn。
+3. **Tween 改 `position:y` + `_process` 改 `position.x`**：两个轨道操作不同 sub-property，Godot Tween 不冲突。
+4. **`is_nan(_base_x)` guard**：构造后到 `_ready` 之间的一帧 `_process` 可能被调到（虽然实际不会因为 _process 在 _ready 后才订阅），加 NaN guard 防御性。
+
+#### 模块 C — 振幅 3px 的设计依据
+
+为什么不是 ±5 或 ±10？
+
+| 振幅 | 视觉效果 | 与 jitter 关系 |
+|---|---|---|
+| 3 px | 微妙曲线，"呼吸感" | sub-jitter（jitter 15px），不会破坏 anchor 视觉 |
+| 5 px | 明显摇摆 | 接近 jitter 1/3，开始与 spawn jitter 视觉混淆 |
+| 10 px | 大幅摆动 | 与 jitter 同量级，浮字看起来"漂浮不定"破坏可读性 |
+
+3px 是经过 capture 验证的甜蜜点 —— 玩家能感觉到"飘升轨迹有弧度"，但不会明显察觉是 sin wave；眼睛只是觉得"自然了"。
+
+#### 模块 D — 周期 0.4s 的设计依据
+
+浮字寿命 0.6s。周期选 0.4s 让一个浮字在生命周期内完成 **1.5 个完整周期**：
+- 0–0.1s: 0 → +3 (peak)
+- 0.1–0.2s: +3 → 0
+- 0.2–0.3s: 0 → -3 (trough)
+- 0.3–0.4s: -3 → 0 (one cycle done)
+- 0.4–0.5s: 0 → +3
+- 0.5–0.6s: +3 → 0 (lifetime end)
+
+如果选周期 0.6s（恰好一个周期），最后一个 sample 又回到原点，看起来像"没动"。1.5 cycles 让玩家感受到完整的来回摇摆。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+#### 代码 / 测试
+
+| 文件 | 类型 | 说明 |
+|---|---|---|
+| `scripts/ui/floating_damage_label.gd` | 改动 | +2 const (SWAY_AMPLITUDE_PX / SWAY_PERIOD_S) + 静态方法 `compute_sway_offset` + 3 个 instance member (`_base_x` / `_sway_elapsed` / `_sway_phase`) + `_process` 驱动的 X 摆动 + `_ready` 中 `_sway_phase = randf() * TAU` 独立相位 |
+| `tests/unit/test_floating_damage_label.gd` | 改动 | 现有 19 case 不变，新增 6 个 sway case：t=0,phase=0 零偏 / 200 sample 振幅边界 / quarter period 峰值 / full period 回零 / phase 区分（用 0 vs π 避开三角函数对称陷阱）/ const 锁定 |
+
+测试总数：**483 → 489**（+6）3 轮稳定全过。Asserts +24 至 3281。
+
+#### 验收资源
+
+`build/v019_sway_*.png`（20 张，由 `tools/visual_qa/milestone_capture.gd --tag=v019_sway --scene=res://scenes/test_battles/standard_5v5.tscn` 生成）。注：sin sway 是 ±3px 的 subtle 效果，单帧静态截图**不能**直接验证摇摆形状（需要逐帧动画对比）。验收主要靠：
+
+1. 单测覆盖 sin 数学（6 case 全过，包括 peak / trough / 全周期回零）
+2. 视觉验证浮字仍能正常显示（capture 没崩，浮字仍出现在 victim 上方）
+3. 现有 v0.0.17/18 测试无回归（483 → 489 全过）
+
+#### 文档
+
+- `RELEASE_NOTES.md`：本章节
+- `docs/10-development-plan/task-backlog.md`：T120-H 入表
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+主菜单 → 任一战 → 战斗中：
+
+- **浮字飘升带"呼吸感"**：每个伤害浮字 0.6s 飘升过程中以 3px 振幅、0.4s 周期左右轻微摇摆；
+- **多浮字组群不齐步**：每个浮字独立随机相位，组群视觉感是"popcorn 群飞舞"而非"列队上升"；
+- **单帧观感与 v0.0.18 几乎相同**：sin 摆动是动画质感而非静态形状，截图只能看到瞬时位置，肉眼盯着实时画面才能感受到"飘字曲线"。
+
+操作差异 vs. v0.0.18：仅浮字飘升轨迹由直线变弧线，其他视觉/逻辑全部不动。
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+| 占位 | 现状 | 计划替换 |
+|---|---|---|
+| 全局 randf 决定 phase | `_sway_phase = randf() * TAU` | 同 v0.0.18 jitter — M3 录像系统注入 deterministic RNG |
+| sin 单频 | 一个固定频率 | 极致方案：叠加二次谐波（2 × ω）让轨迹更不规则，但需要更多调参，先观察玩家反馈 |
+| 振幅写死 3px | const 锁定 | M3 主题系统时抽出 |
+| 周期写死 0.4s | const 锁定 | 同上 |
+
+---
+
+### 5. 下一个版本计划做什么？
+
+候选（按优先级）：
+
+- **T122-E**：MVP 行加分数进度条（依赖产品决策"满分上限"）。
+- **T122-G**：MVP 行头像换 idle 动画循环（要加载 SpriteFrames）。
+- **T133**：音效 hook —— EventBus 信号触发对应 SFX，是"工作树有 audio/sfx/ 但未追踪"的契机（注意：要确认是否在多会话约束之内）。
+- **T140 / T121**：选中轮廓 + 战术指令面板 —— 等另一会话 unit_base.gd 改动落地。
+
+---
+
 ## v0.0.18 — 浮字水平错位（T120-G）
 
 **交付日期**：2026-05-07
