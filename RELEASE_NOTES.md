@@ -11,6 +11,163 @@
 
 ---
 
+## v0.0.8 — 战斗 HUD 时间控制 + 单位选中信息面板
+
+**交付日期**：2026-05-07
+**对应里程碑**：M1 T120（战斗 UI 第一刀；与 M2 v0.0.6 骨骼动画并行，本版本仍不动美术资源）
+**Git HEAD**：115c3c6（runtime + UI）/ 5305d9f（47 单测）/ pending（docs + capture，下次 backfill 补）
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：玩家从"看战斗"升级到"指挥战斗"。** v0.0.7 把伤害反馈做出了重量感，但战场上玩家**仍然没有任何工具** —— 看到一个有趣的兵想知道它血量还剩多少？做不到。看到节奏太慢想加速？做不到。突发情况想暂停看一眼局势？做不到。本版本把"指挥棒"塞到玩家手里。
+
+#### 模块 A — TimeManager 升级（0.5× / 1× / 2× / 4× + 暂停）
+
+`scripts/core/time_manager.gd` 早就以 autoload 单例形式存在，但只有占位级 0/1/2 三档、没单测、没 UI、没人调用。本版本**重写**它（保留 autoload 入口）：
+
+- 新增 `ALLOWED_SPEEDS = [0.5, 1.0, 2.0, 4.0]` 四档
+- 新增 `set_speed_index(i)` 入口，键盘快捷键 / SpeedPanel 按钮 / 未来手柄都走同一条路径
+- `set_speed()` 自动 snap 到最近允许档（防滑条乱传 1.7×）
+- pause / speed 状态独立，**暂停时改速度**只更新内部状态，resume 时才生效（RTS 老玩家肌肉记忆）
+- `effective_scale()` = 0 if paused else speed —— UI 拿这个值显示
+- `reset()` 清回 1× 不暂停，BattleScene._exit_tree 自动调用避免战场退出后菜单还在 4×
+
+**和场景树的关系**：`Engine.time_scale` 是进程级缩放、影响所有 `_process(delta)` / `_physics_process(delta)` / `Tween` —— 比手动给每个 system 加倍速 flag 简单 3 个数量级。代价是音频音调跟着变（4× 时音效升 2 个八度），可接受。
+
+#### 模块 B — SpeedPanel UI（右上角）
+
+新增 `scripts/ui/speed_panel.gd`（class_name `SpeedPanel`），代码生成的 5 颗按钮 toolbar：⏸ + ½× + 1× + 2× + 4×（横排 5×76px）。
+
+**双向同步**：
+- 点击按钮 → 调 `TimeManager.set_speed_index(i)` / `toggle_pause()`
+- 监听 `EventBus.battle_paused / .battle_resumed / .battle_speed_changed` → 高亮反向更新
+- 意味着键盘按 `1/2/3/4` / SPACE，或者未来手柄按肩键，**UI 都会自动追上**
+
+**视觉规则**：
+- 普通态：深灰 (0.18, 0.20, 0.24, 0.92)
+- 当前速度：蓝色 (0.20, 0.50, 0.85)
+- 暂停态：红色 (0.85, 0.30, 0.30) —— 暂停时**速度按钮全部去高亮**，因为暂停语义吃掉了速度
+- StyleBoxFlat 圆角 6px，contents margin 4px，buttons focus_mode = NONE 防止吞 1/2/3/4 按键
+
+**UX 微调**：暂停态下点速度按钮会**自动 resume**（玩家既然按了速度肯定想继续打）—— 这是 UI 层 concession，model 层 set_speed_index 仍保持纯净。
+
+#### 模块 C — UnitSelector + UnitInfoPanel（点击单位看属性）
+
+两个独立类，通过 EventBus 解耦：
+
+**`scripts/battle/unit_selector.gd`**（class_name `UnitSelector`）：
+- 监听 `_unhandled_input` 接 `InputEventMouseButton` + `InputEventScreenTouch`（手机直接生效）
+- click → 转世界坐标 → `find_unit_at_world()` 找最近 alive UnitBase（48px 半径，触屏友好）
+- 命中 → emit `EventBus.unit_selected(unit)`，未命中 → emit `EventBus.unit_deselected`
+- 用 `_unhandled_input` 而非 `_input` 是关键：SpeedPanel 的 Button 会先吞掉点击，**防止戳按钮把单位 deselect**
+
+**`scripts/ui/unit_info_panel.gd`**（class_name `UnitInfoPanel`）：
+- 左下角 360×220，初始隐藏，0.15s 淡入淡出
+- 显示字段：name + race + role / HP bar + numeric / MP bar + numeric（max_mp=0 时整行隐藏）/ 4 列 stats grid（ATK / ARMOR+letter / RANGE / SPEED）
+- 选中后启动 0.25s 周期 timer 刷新 HP/MP 数字（够眼看，不用每帧 string format）
+- **自动失效**：监听 `EventBus.unit_died`，被选中的单位死了立刻清面板（避免显示 0/360 的尸体属性）
+
+**新 EventBus 信号**：`unit_selected(unit: Node)` / `unit_deselected()`
+
+#### 模块 D — input map 扩展
+
+project.godot 新增 2 条 action：
+- `ui_speed_slow` → 键盘 `3`（physical_keycode 51） → 0.5×
+- `ui_speed_very_fast` → 键盘 `4`（physical_keycode 52） → 4×
+
+之前已有 `ui_pause` (ESC + SPACE) / `ui_speed_normal` (1) / `ui_speed_fast` (2)。
+
+**ESC 冲突处理**：`ui_pause` 同时绑了 ESC，但 BattleScene._input 用 `is_action_pressed("ui_cancel")` 抓 ESC 跳菜单，所以 TimeManager._input **显式忽略 ESC**（只在 SPACE 时切暂停），双方井水不犯河水。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+**新代码（4 个 class）**：
+- `scripts/core/time_manager.gd` — 重写，176 行
+- `scripts/ui/speed_panel.gd` — 新增，~225 行
+- `scripts/battle/unit_selector.gd` — 新增，~165 行
+- `scripts/ui/unit_info_panel.gd` — 新增，~330 行
+
+**改动现有代码**：
+- `scripts/core/event_bus.gd` — 加 2 个 signal
+- `scripts/battle/battle_scene.gd` — 加 3 个 setup 方法 + _exit_tree 调 TimeManager.reset
+- `tools/visual_qa/milestone_capture.gd` — VERSION_TAG v007→v008 + 7 步 UI demo timeline orchestration
+- `project.godot` — 加 2 个 input action
+
+**新单测（47 个 test case，4 个文件）**：
+- `tests/unit/test_time_manager.gd` — 17 case（档位 / 索引 / 信号幂等 / 暂停语义 / reset）
+- `tests/unit/test_speed_panel.gd` — 11 case（构建 / 高亮 / 按下回路 / 外源同步 / 释放安全）
+- `tests/unit/test_unit_selector.gd` — 10 case（hit-test / 选中 / 切换 / 释放清空）
+- `tests/unit/test_unit_info_panel.gd` — 9 case（字段填充 / 死亡自动清 / MP 行隐藏 / 释放断信号）
+
+**测试基线**：v0.0.7 的 336 → v0.0.8 的 **383 全过、5 轮稳定**（基线 336 + 47 新单测）。
+
+**验收图**（`build/milestone_qa/v008_*.png`，gitignored）：
+- timeline 抽样 3 张
+- 7 张 UI demo 状态截图（demo_speed_2x / 4x / slow / normal / pause / resume / select_unit）
+- 4 张战斗事件截图（splash / ranged / battle_end）
+- 2 张 final
+- 总 16 张
+
+**Vision QA 抽验**（gemini-2.5-flash）：
+- v008_ui_demo_pause.png → "TOP-RIGHT 是否有红色高亮的暂停按钮?" → **YES**
+- v008_ui_demo_select_unit.png → "BOTTOM-LEFT 是否有显示 HP 数字的面板?" → **YES**，并准确读出 "Silver Knight · HUMAN / elite heavy / HP 360/360 / ATK 33 / ARMOR 6 Hv / RANGE 1 / SPEED 350"
+- v008_ui_demo_speed_4x.png → "TOP-RIGHT 4× 按钮是否蓝色?" → **YES**
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+打开战斗场景后：
+
+| 操作 | 效果 |
+|---|---|
+| 按 `SPACE` | 暂停 / 恢复，pause 按钮变红 |
+| 按 `1` | 切到 1×（普通速）|
+| 按 `2` | 切到 2× |
+| 按 `3` | 切到 0.5× 慢放 |
+| 按 `4` | 切到 4× 超速 |
+| 点击右上角 ⏸ | 同 SPACE |
+| 点击右上角 ½× / 1× / 2× / 4× | 同 1/2/3/4 数字键 |
+| 鼠标左键 / 触屏单击战场上的单位 | 左下弹出 stats 面板（48px 容差） |
+| 单击空地 | 关闭 stats 面板 |
+| 切换选中（点另一个单位） | 面板内容直接换 |
+| 被选中的单位被打死 | 面板自动淡出 |
+| 暂停态下点速度按钮 | 自动 resume + 切到该速度 |
+| 按 `ESC` | 仍然回菜单（不触发暂停）|
+| 按 `F1` | 仍然切 hex grid debug overlay |
+
+**HP 数值是 0.25s 周期刷新**：肉眼无感（人读数远低于 4Hz），CPU 负担接近 0。
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+- **HUD 视觉**：StyleBoxFlat 圆角 + 单调灰 / 蓝 / 红，**完全没有美术资源** —— 等 v1.x UI 美术线起来后整体换皮，按钮换成纹理 + icon
+- **触屏 hit-test 容差**：`select_radius_world_px = 48` 是凭手感拍的，没在真机上测过；上机后可能要调到 60-72
+- **race / role / armor_type 中文化**：UnitInfoPanel 显示的还是英文 "elite heavy / HEAVY (Hv)"，等 i18n 框架（v0.0.x）起来后翻译
+- **HP 条颜色**：固定绿色 (0.30, 0.85, 0.30)，未来按 HP% 渐变到红（80% / 50% / 20% 三档）
+- **stats grid 格式**：现在 ATK/ARMOR/RANGE/SPEED 4 列固定，没显示 attack_type 图标 / damage_variance / mp_regen / abilities 等 ——v0.0.9+ 扩字段
+- **暂停态键盘 SPACE 反馈**：暂停时按 SPACE 会 resume，但无视觉点击反馈（pause 按钮"咔嗒"那种交互）—— 等动画框架接进来加
+- **SpeedPanel 在 1080p 之外的设备**：现在 layout 用绝对像素 (5×76 + 4×6 + 16 = 404px)，4K / 720p 设备没测过；project stretch_mode=canvas_items 应该兜底，待真机验证
+
+---
+
+### 5. 下一个版本计划做什么？
+
+候选（按 ROI 排序，待用户决定）：
+
+1. **T130 测试关三件套**：mini (3v3) / standard (5v5) / hero (8v8 + 加血) 三张测试关，验证 v0.0.7 + v0.0.8 在不同规模下的表现 —— 1 天，纯代码
+2. **T122 战斗结束面板加 stats**：现在胜利/失败弹窗只有 Restart/Back 按钮，没显示 "kills/deaths/dmg dealt/dmg taken"；EventBus.battle_ended 已经带 stats dict，加 UI 即可 —— 0.5 天
+3. **T140 选中单位轮廓发光**：UnitBase 在 EventBus.unit_selected 时给 _body_node 加 shader outline (white, 2px)，强化选中视觉 —— 0.5 天，但要碰 SkeletalUnitRig（与另一会话冲突，需协调）
+4. **粒子 vfx 集成**：等并行美术线空闲后做血溅 / 法术冲击 / 死亡尘云
+5. **accessibility "reduce screen shake"**：trauma × 0.3 设置项
+
+---
+
 ## v0.0.7 — 战斗手感三件套（震屏 + 击中闪红 + 死亡尸体停留）
 
 **交付日期**：2026-05-07

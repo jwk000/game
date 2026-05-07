@@ -26,9 +26,23 @@ var battle_finished := false
 
 # Timeline samples @ 60fps: t=0.5s, 3s, 6s, 12s, 20s, 30s, 40s
 const TIMELINE_FRAMES := [30, 180, 360, 720, 1200, 1800, 2400]
+
+# v0.0.8 T120 — orchestrate UI demos at chosen frames so screenshots
+# show the SpeedPanel + UnitInfoPanel in their various states.
+# Format: { frame: action_name }
+const V008_UI_TIMELINE := {
+	# Stay at 1× for early frames so we get a normal-pace overview shot.
+	30: "demo_select_unit",   # select knight at frame 30 → panel visible by 60
+	90: "demo_speed_slow",    # 0.5× pace; capture lingering combat at slow-mo
+	180: "demo_speed_normal", # back to 1×
+	240: "demo_speed_2x",     # 2× to push the battle along
+	300: "demo_pause",        # pause UI demo (speed buttons all dim)
+	330: "demo_resume",       # resume — pause highlight clears, 1× active
+	390: "demo_speed_4x",     # final 4× to actually finish the battle
+}
 const OUT_DIR := "user://milestone_qa"
 const MAX_FRAMES := 3600  # 60s safety cap
-const VERSION_TAG := "v007"
+const VERSION_TAG := "v008"
 
 var _pending: Array = []   # [[label, fire_at_frame], ...]
 var _finish_at_frame: int = -1
@@ -57,6 +71,12 @@ func _on_frame() -> void:
 
 	if frame_count in TIMELINE_FRAMES:
 		_save("timeline_f%04d" % frame_count)
+
+	# v0.0.8 T120 UI demo orchestration. Each entry triggers the action
+	# (press a button / select a unit / pause), then schedules a capture
+	# 4 frames later so the highlight tween has time to settle.
+	if V008_UI_TIMELINE.has(frame_count):
+		_run_v008_ui_action(V008_UI_TIMELINE[frame_count])
 
 	if _finish_at_frame > 0 and frame_count >= _finish_at_frame:
 		battle_finished = true
@@ -109,6 +129,37 @@ func _process_pending() -> void:
 		else:
 			still.append(entry)
 	_pending = still
+
+## v0.0.8 T120 — drive the new HUD widgets so capture screenshots
+## demonstrate them in their various states.
+func _run_v008_ui_action(action: String) -> void:
+	var tm := root.get_node_or_null("/root/TimeManager")
+	match action:
+		"demo_speed_slow":
+			if tm != null: tm.set_speed_index(0)
+		"demo_speed_normal":
+			if tm != null: tm.set_speed_index(1)
+		"demo_speed_2x":
+			if tm != null: tm.set_speed_index(2)
+		"demo_speed_4x":
+			if tm != null: tm.set_speed_index(3)
+		"demo_pause":
+			if tm != null: tm.pause()
+		"demo_resume":
+			if tm != null:
+				tm.resume()
+				tm.set_speed_index(1)
+		"demo_select_unit":
+			# Programmatic selection so the panel is visible in capture.
+			var bus := root.get_node_or_null("/root/EventBus")
+			var live: Array = []
+			if battle != null and battle.has_method("get_all_live_units"):
+				live = battle.get_all_live_units()
+			if bus != null and live.size() > 0:
+				bus.unit_selected.emit(live[0])
+	# Capture 4 frames later — gives Tween + UI overrides time to settle.
+	_schedule_capture("ui_%s" % action, 4)
+
 
 func _save(label: String) -> void:
 	var img: Image = root.get_viewport().get_texture().get_image()

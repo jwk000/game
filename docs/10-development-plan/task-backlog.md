@@ -52,16 +52,22 @@
 | T110 Ability 运行时 | ✅ | v0.0.3 | AbilityInstance + AbilityRegistry + UnitBase 集成 + 35 单测 |
 | T111 Buff 运行时 | ✅ | v0.0.3 | BuffInstance + BuffManager + 4×4 stack 规则 + 45 单测 |
 | T112 Buff/Ability .tres 资源 | ✅ | v0.0.3 | 13 buff + 13 ability + 5 unit data 挂载 + 22 资源测试 |
-| T113 战斗特效 | ⏸️ | - | 待 T101 已完成，可并行启动 |
-| T120-T123 战斗 UX | ⏸️ | - | 依赖 T110/T111 |
+| T113-A 战斗手感三件套（震屏 + 击中闪红 + 死亡尸体） | ✅ | v0.0.7 | CameraShake + UnitBase 击中闪红 + 4 阶段 corpse fade + 12 单测 |
+| T113-B 粒子 vfx（血溅 / 法术冲击 / 死亡尘云） | ⏸️ | - | 待美术线完成后接入 |
+| T120 战斗 HUD（单位选中信息面板） | ✅ | v0.0.8 | UnitSelector + UnitInfoPanel + 19 单测 |
+| T121 战术指令面板 | ⏸️ | - | 依赖 T120 |
+| T122 战斗结算界面 | ⏸️ | - | 依赖 T120 |
+| T123 暂停 + 慢放系统 | ✅ | v0.0.8 | TimeManager (0/0.5/1/2/4×) + SpeedPanel + 28 单测 |
 | T130-T132 Quality Gate | ⏸️ | - | 测试关 + 调优 + 验收 |
 
-**测试覆盖**：316 GUT 单元测试通过 / 2781 asserts / 0.907s（v0.0.3）。
+**测试覆盖**：383 GUT 单元测试通过（v0.0.8）。
 
 **已交付版本**：
 - v0.0.1（commit `69556e7`）：M0 完整 + M1 部分（寻路 + 数据 + APK + 真机）
 - v0.0.2（commit `3b58f89`）：T101 攻击表现 + T103.1 参考图 + 模拟器里程碑验收
 - v0.0.3（commit `e344497`）：T103.2 + T110 + T111 + T112 + Effect 解析 + Auto-Cast AI + 模拟器里程碑（v003 截图 11 张 / 5v5 victory 27.4s / 0 友军阵亡）
+- v0.0.7（commit `7072223`）：T113-A 战斗手感三件套（CameraShake + 击中闪红 + 4 阶段尸体停留）+ 12 单测
+- v0.0.8（commit `pending`）：T120 单位选中信息面板 + T123 暂停慢放系统（4 档速度 + SpeedPanel）+ 47 新单测
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 
@@ -386,14 +392,19 @@ T113  战斗特效系统（粒子 / 镜头震屏 / 击中感）
 ### M1.3 战斗 UX
 
 ```
-T120  战斗 HUD（HP 条 / Buff 图标 / 资源显示）
+T120  战斗 HUD（单位选中 + 信息面板）✅ v0.0.8
   Owner:    UI Designer
   Inputs:   02-art-style + 04-combat
-  Outputs:  scenes/ui/battle_hud.tscn
+  Outputs:  scripts/battle/unit_selector.gd（class_name UnitSelector，48px 触屏容差）
+            scripts/ui/unit_info_panel.gd（class_name UnitInfoPanel，左下 360×220）
+            scripts/core/event_bus.gd 新增 unit_selected/unit_deselected 信号
+            tests/unit/test_unit_selector.gd（10 case）
+            tests/unit/test_unit_info_panel.gd（9 case）
   Depends:  T101
-  Effort:   12-16 小时
+  Effort:   12-16 小时（实际 ~10 小时）
   Skills:   [frontend-ui-ux]
   Category: visual-engineering
+  Notes:    HP/Buff 图标 / 资源显示移到 T120-B（待加）；本期先做点击 → 单位 stats 卡 MVP
 
 T121  战术指令面板（5 战术 + 暂停 + 单选/多选）
   Owner:    UI Designer + Gameplay Engineer
@@ -413,15 +424,19 @@ T122  战斗结算界面（胜负 / 战利品 / 经验）
   Skills:   [frontend-ui-ux]
   Category: visual-engineering
 
-T123  暂停 + 慢放系统
+T123  暂停 + 慢放系统 ✅ v0.0.8
   Owner:    Gameplay Engineer
   Inputs:   T101
-  Outputs:  scripts/core/time_manager.gd
-            支持 0x / 0.5x / 1x / 2x
+  Outputs:  scripts/core/time_manager.gd（autoload，4 档 0.5/1/2/4× + 暂停独立）
+            scripts/ui/speed_panel.gd（class_name SpeedPanel，右上 ⏸/½×/1×/2×/4×）
+            project.godot 加 ui_speed_slow(键3) + ui_speed_very_fast(键4) input action
+            tests/unit/test_time_manager.gd（17 case）
+            tests/unit/test_speed_panel.gd（11 case）
   Depends:  T101
-  Effort:   4-6 小时
+  Effort:   4-6 小时（实际 ~5 小时）
   Skills:   []
   Category: unspecified-low
+  Notes:    扩出 4× 档（原计划 2× 上限）；TimeManager 拥有 Engine.time_scale 单一权威
 ```
 
 ### M1.4 战斗手感调优 + 测试关
