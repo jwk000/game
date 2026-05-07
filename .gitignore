@@ -63,13 +63,18 @@ node_modules/
 .python-version
 .venv/
 
-# ─── Skeletal-rig pipeline logs ──────────────────────────────────────────────
-# generate_unit_atlas.py keeps per-attempt PNGs / prompts under
-# art/units_skeletal/<race>/<unit>/_logs/ for debugging when an atlas
-# fails the 12-component QA. The canonical asset (atlas.png /
-# atlas_rgba.png / atlas.json / atlas_overlay.png) is committed; the
-# log directory is local-only and quickly grows to ~10MB per unit.
-art/units_skeletal/**/_logs/
+# ─── Art pipeline logs & temp dirs ───────────────────────────────────────────
+# Asset generation pipelines (skeletal rigs, sequence atlases, etc.) keep
+# per-attempt PNGs / prompts / run logs under `_logs/` directories for
+# debugging. The canonical assets (atlas.png / atlas.json / overlays) are
+# committed; the log directories are local-only and can grow to ~10MB+ per unit.
+art/**/_logs/
+
+# AI generation scratch directories (Seedream / reference scrapes).
+# These hold raw prompt outputs and reference imagery that is not part of
+# the shipped game; keep them local only.
+art/_seedreams/
+art/_references/
 
 # ─── User-specific ───────────────────────────────────────────────────────────
 local.properties

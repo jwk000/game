@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>三族纷争 - 项目进度仪表盘</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #181b22;
+    --panel-2: #1f232c;
+    --border: #2a2f3a;
+    --text: #e6e8ec;
+    --muted: #9097a3;
+    --accent: #4f8cff;
+    --done: #2ecc71;
+    --doing: #f1c40f;
+    --todo: #3a4150;
+    --danger: #e74c3c;
+    --m0: #6c8eef;
+    --m1: #34c4a1;
+    --m2: #f1a93a;
+    --m3: #e879c2;
+    --m4: #b78bff;
+    --m5: #ff8a5b;
+    --m6: #5fd0ff;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+    font-size: 14px; line-height: 1.55;
+  }
+  header {
+    padding: 24px 32px 16px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: 0.5px; }
+  header .meta { color: var(--muted); font-size: 13px; }
+  main { padding: 24px 32px 80px; max-width: 1600px; margin: 0 auto; }
+  section { margin-bottom: 36px; }
+  h2 { font-size: 16px; margin: 0 0 14px; padding-left: 10px; border-left: 3px solid var(--accent); }
+
+  /* 总览卡片 */
+  .overall {
+    display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 14px;
+  }
+  .stat {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .stat .label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+  .stat .value { font-size: 28px; font-weight: 600; margin-top: 6px; }
+  .stat .sub { color: var(--muted); font-size: 12px; margin-top: 4px; }
+
+  /* 里程碑卡片 */
+  .milestones {
+    display: grid; grid-template-columns: repeat(7, 1fr); gap: 12px;
+  }
+  .ms-card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    border-top: 3px solid var(--mc, var(--accent));
+  }
+  .ms-card .title { font-weight: 600; font-size: 14px; }
+  .ms-card .subtitle { color: var(--muted); font-size: 12px; }
+  .ms-card .pct { font-size: 22px; font-weight: 600; }
+  .ms-card .bar {
+    height: 6px; background: var(--todo); border-radius: 3px; overflow: hidden;
+  }
+  .ms-card .bar > i {
+    display: block; height: 100%; background: var(--mc, var(--accent));
+    border-radius: 3px; transition: width 0.4s ease;
+  }
+  .ms-card .status {
+    font-size: 11px; padding: 2px 8px; border-radius: 10px; align-self: flex-start;
+    background: rgba(255,255,255,0.06); color: var(--muted);
+  }
+  .ms-card.done .status { background: rgba(46,204,113,0.18); color: var(--done); }
+  .ms-card.doing .status { background: rgba(241,196,15,0.18); color: var(--doing); }
+
+  /* 甘特图 */
+  .gantt-wrap {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; overflow-x: auto;
+  }
+  .gantt {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    min-width: 1200px;
+  }
+  .gantt-header-cell { color: var(--muted); font-size: 12px; padding: 6px 8px; }
+  .gantt-weeks {
+    display: grid; grid-template-columns: repeat(30, 1fr);
+    border-bottom: 1px solid var(--border);
+  }
+  .gantt-weeks > div {
+    text-align: center; font-size: 10px; color: var(--muted);
+    padding: 4px 0; border-right: 1px dashed rgba(255,255,255,0.04);
+  }
+  .gantt-row {
+    display: contents;
+  }
+  .gantt-label {
+    padding: 10px 8px; border-bottom: 1px solid var(--border);
+    font-size: 13px; display: flex; align-items: center; gap: 8px;
+  }
+  .gantt-label .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mc); }
+  .gantt-track {
+    position: relative; border-bottom: 1px solid var(--border);
+    display: grid; grid-template-columns: repeat(30, 1fr);
+    height: 38px;
+  }
+  .gantt-track > .grid-cell {
+    border-right: 1px dashed rgba(255,255,255,0.04);
+  }
+  .gantt-bar {
+    position: absolute; top: 8px; height: 22px;
+    border-radius: 4px;
+    background: var(--mc, var(--accent));
+    display: flex; align-items: center; padding: 0 8px;
+    font-size: 11px; color: rgba(0,0,0,0.85); font-weight: 600;
+    overflow: hidden; white-space: nowrap;
+  }
+  .gantt-bar .progress {
+    position: absolute; left: 0; top: 0; height: 100%;
+    background: rgba(0,0,0,0.32); border-radius: 4px 0 0 4px;
+  }
+  .gantt-bar .label { position: relative; z-index: 1; }
+  .gantt-today {
+    position: absolute; top: 0; bottom: 0; width: 2px;
+    background: var(--danger); z-index: 5;
+  }
+  .gantt-today::after {
+    content: 'TODAY'; position: absolute; top: -16px; left: -22px;
+    font-size: 9px; color: var(--danger); font-weight: 700;
+  }
+
+  /* 详细表格 */
+  table {
+    width: 100%; border-collapse: collapse;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden;
+  }
+  thead { background: var(--panel-2); }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); font-size: 13px; vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: rgba(255,255,255,0.02); }
+  .pill {
+    display: inline-block; padding: 2px 8px; border-radius: 10px;
+    font-size: 11px; font-weight: 600;
+  }
+  .pill.done { background: rgba(46,204,113,0.18); color: var(--done); }
+  .pill.doing { background: rgba(241,196,15,0.18); color: var(--doing); }
+  .pill.todo { background: rgba(150,150,150,0.18); color: var(--muted); }
+  .progress-cell {
+    display: flex; align-items: center; gap: 8px; min-width: 140px;
+  }
+  .progress-cell .bar {
+    flex: 1; height: 6px; background: var(--todo); border-radius: 3px; overflow: hidden;
+  }
+  .progress-cell .bar > i {
+    display: block; height: 100%; border-radius: 3px;
+    background: linear-gradient(90deg, var(--accent), #6cb0ff);
+  }
+  .progress-cell .pct { font-size: 12px; color: var(--muted); width: 38px; text-align: right; }
+  .ms-section {
+    background: var(--panel-2);
+  }
+  .ms-section td {
+    font-weight: 600; color: var(--text); padding: 14px 12px; border-top: 2px solid var(--border);
+  }
+
+  /* 图例 */
+  .legend {
+    display: flex; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 12px; margin-top: 10px;
+  }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+
+  footer {
+    padding: 24px 32px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--border); text-align: center;
+  }
+
+  @media (max-width: 1200px) {
+    .milestones { grid-template-columns: repeat(4, 1fr); }
+    .overall { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>三族纷争（Tri-Faction Strife） · 项目进度仪表盘</h1>
+    <div class="meta">Godot 4.x · 移动端 RTS · MVP 1.0 目标：W30 上架 Google Play</div>
+  </div>
+  <div class="meta">
+    数据日期：2026-05-07 ｜ 最新版本：v0.0.8 ｜
+    <a href="./10-development-plan/milestones.md" style="color:var(--accent)">里程碑文档</a> ｜
+    <a href="../RELEASE_NOTES.md" style="color:var(--accent)">Release Notes</a>
+  </div>
+</header>
+
+<main>
+
+<!-- ==================== 总览 ==================== -->
+<section>
+  <h2>项目总览</h2>
+  <div class="overall">
+    <div class="stat">
+      <div class="label">总体进度</div>
+      <div class="value">23%</div>
+      <div class="sub">按 35 个子任务包加权 · 7/35 完成</div>
+    </div>
+    <div class="stat">
+      <div class="label">当前阶段</div>
+      <div class="value">M1</div>
+      <div class="sub">战斗 Vertical Slice · 进行中（70%）</div>
+    </div>
+    <div class="stat">
+      <div class="label">已交付版本</div>
+      <div class="value">8 个</div>
+      <div class="sub">v0.0.1 → v0.0.8 · 节奏 ≈ 1.1 个/天</div>
+    </div>
+    <div class="stat">
+      <div class="label">距上架剩余</div>
+      <div class="value">~24 周</div>
+      <div class="sub">M2 → M6 · 5 个里程碑待启动</div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 里程碑卡片 ==================== -->
+<section>
+  <h2>里程碑（M0 - M6）</h2>
+  <div class="milestones">
+    <div class="ms-card done" style="--mc:var(--m0)">
+      <div class="title">M0 · 立项与原型骨架</div>
+      <div class="subtitle">W1-W2 · 工程跑通</div>
+      <div class="pct">100%</div>
+      <div class="bar"><i style="width:100%"></i></div>
+      <div class="status">✅ 完成</div>
+    </div>
+    <div class="ms-card doing" style="--mc:var(--m1)">
+      <div class="title">M1 · 战斗 Vertical Slice</div>
+      <div class="subtitle">W3-W6 · 战斗手感</div>
+      <div class="pct">70%</div>
+      <div class="bar"><i style="width:70%"></i></div>
+      <div class="status">🚧 进行中</div>
+    </div>
+    <div class="ms-card" style="--mc:var(--m2)">
+      <div class="title">M2 · 大本营核心循环</div>
+      <div class="subtitle">W7-W10 · 经济循环</div>
+      <div class="pct">5%</div>
+      <div class="bar"><i style="width:5%"></i></div>
+      <div class="status">⏸ 未开始</div>
+    </div>
+    <div class="ms-card" style="--mc:var(--m3)">
+      <div class="title">M3 · 大地图与多线</div>
+      <div class="subtitle">W11-W14 · 多线作战</div>
+      <div class="pct">8%</div>
+      <div class="bar"><i style="width:8%"></i></div>
+      <div class="status">⏸ 未开始</div>
+    </div>
+    <div class="ms-card" style="--mc:var(--m4)">
+      <div class="title">M4 · 内容与平衡</div>
+      <div class="subtitle">W15-W18 · 5h 不腻</div>
+      <div class="pct">2%</div>
+      <div class="bar"><i style="width:2%"></i></div>
+      <div class="status">⏸ 未开始</div>
+    </div>
+    <div class="ms-card" style="--mc:var(--m5)">
+      <div class="title">M5 · 商业化与打磨</div>
+      <div class="subtitle">W19-W22 · 上架标准</div>
+      <div class="pct">0%</div>
+      <div class="bar"><i style="width:0%"></i></div>
+      <div class="status">⏸ 未开始</div>
+    </div>
+    <div class="ms-card" style="--mc:var(--m6)">
+      <div class="title">M6 · 内测与上架</div>
+      <div class="subtitle">W23-W30 · Google Play</div>
+      <div class="pct">0%</div>
+      <div class="bar"><i style="width:0%"></i></div>
+      <div class="status">⏸ 未开始</div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 甘特图 ==================== -->
+<section>
+  <h2>项目甘特图（30 周排期 · 子任务包级）</h2>
+  <div class="gantt-wrap">
+    <div class="gantt">
+      <div class="gantt-header-cell">子任务包</div>
+      <div class="gantt-weeks" id="gantt-weeks-header"></div>
+
+      <!-- 数据由 JS 生成 -->
+      <div id="gantt-rows" style="display:contents;"></div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--m0)"></i> M0 立项</span>
+      <span><i style="background:var(--m1)"></i> M1 战斗</span>
+      <span><i style="background:var(--m2)"></i> M2 大本营</span>
+      <span><i style="background:var(--m3)"></i> M3 大地图</span>
+      <span><i style="background:var(--m4)"></i> M4 内容</span>
+      <span><i style="background:var(--m5)"></i> M5 商业化</span>
+      <span><i style="background:var(--m6)"></i> M6 上架</span>
+      <span style="margin-left:auto">深色覆盖区表示已完成进度</span>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 详细任务表 ==================== -->
+<section>
+  <h2>子任务包详情（35 项）</h2>
+  <table>
+    <thead>
+      <tr>
+        <th style="width:80px">编号</th>
+        <th>子任务包</th>
+        <th style="width:90px">周次</th>
+        <th style="width:180px">进度</th>
+        <th style="width:80px">状态</th>
+        <th>备注</th>
+      </tr>
+    </thead>
+    <tbody id="task-tbody">
+      <!-- 由 JS 渲染 -->
+    </tbody>
+  </table>
+</section>
+
+<!-- ==================== 风险与下一步 ==================== -->
+<section>
+  <h2>关键风险与下一步动作</h2>
+  <div class="overall" style="grid-template-columns: 1fr 1fr;">
+    <div class="stat" style="border-left: 3px solid var(--danger);">
+      <div class="label">⚠️ 风险</div>
+      <div style="font-size:14px; line-height:1.7; margin-top:8px;">
+        ① <b>M1 尚未过 Quality Gate</b> — Hero 基类未独立、伤害飘字 / 战力条 UI 缺失、战斗策略选择未做。<br>
+        ② <b>UX 盲测未启动</b> — M1 决定项目走向，需 3 名外部玩家试玩 5 局。<br>
+        ③ <b>M2-M6 五个阶段全未启动</b> — 大本营 / 大地图 / 商业化 / 上架 全为零。<br>
+        ④ <b>无音效 / BGM</b> — `audio/` 目录全空，影响后续手感评测。
+      </div>
+    </div>
+    <div class="stat" style="border-left: 3px solid var(--done);">
+      <div class="label">✅ 推荐下一步（按 ROI）</div>
+      <div style="font-size:14px; line-height:1.7; margin-top:8px;">
+        ① <b>T130 测试关三件套</b>（mini/standard/hero） — 1 天，验证当前战斗在不同规模下表现。<br>
+        ② <b>T122 战斗结束 stats 面板</b>（kills/dmg） — 0.5 天。<br>
+        ③ <b>T140 选中单位轮廓发光</b> — 0.5 天。<br>
+        ④ <b>启动 M1 UX 盲测</b> — 找 3 名玩家试玩，决定是否过 Quality Gate。<br>
+        ⑤ 通过 M1 后：启动 <b>M2.1 大本营场景骨架</b>（解锁经济循环）。
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  生成器：OpenCode AI ｜ 数据来源：<code>docs/10-development-plan/milestones.md</code> + <code>RELEASE_NOTES.md</code> + 代码静态扫描 ｜
+  鼠标悬停甘特图条可见详细信息
+</footer>
+
+<script>
+// =================== 数据 ===================
+const PROJECT_START_WEEK = 1;
+const PROJECT_TOTAL_WEEKS = 30;
+const TODAY_WEEK = 6.5; // 当前进度位置（基于 M0 完成 + M1 70%）
+
+const tasks = [
+  // M0
+  { id: 'M0.1', name: '工程脚手架',          ms: 'm0', startW: 1,  endW: 1,  progress: 100, status: 'done',  note: 'Godot 4.6.2 + Android APK + Honor 80 真机跑通 + Git LFS（v0.0.1）' },
+  { id: 'M0.2', name: '核心架构',            ms: 'm0', startW: 1,  endW: 2,  progress: 100, status: 'done',  note: '5 个 Autoload（EventBus/GameState/TimeManager/SaveManager/AudioManager）+ Resource 子类齐全' },
+  { id: 'M0.3', name: '最小闭环验证',        ms: 'm0', startW: 2,  endW: 2,  progress: 100, status: 'done',  note: 'MainMenu→Battle→Result 三场景串联，APK 真机完整跑通 5v5' },
+  // M1
+  { id: 'M1.1', name: '兵种实现',            ms: 'm1', startW: 3,  endW: 3,  progress: 80,  status: 'doing', note: '人族 8 单位 .tres 全部实装；敌方野怪未做（用人族 tint 红色充当）' },
+  { id: 'M1.2', name: '英雄与技能',          ms: 'm1', startW: 4,  endW: 4,  progress: 50,  status: 'doing', note: 'Ability 框架 + 4 技能资源已生成；Hero 基类未独立；4 按钮 UI + CD 圆环未做' },
+  { id: 'M1.3', name: 'Buff 系统',           ms: 'm1', startW: 5,  endW: 5,  progress: 90,  status: 'doing', note: 'BuffInstance + BuffManager + 13 buff 资源；35 个单测全过' },
+  { id: 'M1.4', name: '战斗 AI 与寻路',      ms: 'm1', startW: 5,  endW: 6,  progress: 85,  status: 'doing', note: 'A* + FlowField + Boids + Auto-cast AI；战斗策略选择（攻/守/平衡）未做' },
+  { id: 'M1.5', name: '战斗 UI 与体验',      ms: 'm1', startW: 6,  endW: 6,  progress: 75,  status: 'doing', note: 'SpeedPanel + UnitInfoPanel + 震屏闪红尸体（v0.0.7-0.0.8）；伤害飘字未做' },
+  // M2
+  { id: 'M2.1', name: '大本营场景',          ms: 'm2', startW: 7,  endW: 7,  progress: 0,   status: 'todo',  note: 'scenes/base/ 空目录，BaseCampScene 未启动' },
+  { id: 'M2.2', name: '建筑系统',            ms: 'm2', startW: 7,  endW: 8,  progress: 5,   status: 'todo',  note: '仅 building_data.gd Resource 类壳，9 类建筑实现 0' },
+  { id: 'M2.3', name: '兵种训练队列',        ms: 'm2', startW: 8,  endW: 9,  progress: 0,   status: 'todo',  note: 'scripts/production/ 空目录' },
+  { id: 'M2.4', name: '科技树',              ms: 'm2', startW: 9,  endW: 9,  progress: 5,   status: 'todo',  note: '仅 tech_data.gd Resource 类' },
+  { id: 'M2.5', name: '存档系统',            ms: 'm2', startW: 10, endW: 10, progress: 30,  status: 'doing', note: 'SaveManager 基础写盘已有；多槽位/离线产出/版本迁移未做' },
+  { id: 'M2.6', name: '经济与平衡校验',      ms: 'm2', startW: 10, endW: 10, progress: 0,   status: 'todo',  note: '数值表导入 / 经济曲线校验全无' },
+  // M3
+  { id: 'M3.1', name: '大地图基础',          ms: 'm3', startW: 11, endW: 11, progress: 15,  status: 'todo',  note: 'HexGrid + TerrainMap 已有但用于战斗场；scenes/worldmap/ 空' },
+  { id: 'M3.2', name: '战争迷雾',            ms: 'm3', startW: 11, endW: 12, progress: 0,   status: 'todo',  note: '三态迷雾 + Shader 全无' },
+  { id: 'M3.3', name: '资源点系统',          ms: 'm3', startW: 12, endW: 12, progress: 0,   status: 'todo',  note: 'Creep 营地 / 宝藏 / 永久金矿全无' },
+  { id: 'M3.4', name: '出征队伍系统',        ms: 'm3', startW: 13, endW: 13, progress: 0,   status: 'todo',  note: 'scripts/army/ 空；Expedition 数据结构 + 出征面板全无' },
+  { id: 'M3.5', name: '多线管理',            ms: 'm3', startW: 13, endW: 14, progress: 0,   status: 'todo',  note: '多队同时出征 + 推送通知全无' },
+  { id: 'M3.6', name: '战斗与大地图打通',    ms: 'm3', startW: 14, endW: 14, progress: 5,   status: 'todo',  note: '战斗结算占位有；英雄经验/等级 / 残部返程未做' },
+  // M4
+  { id: 'M4.1', name: '完整人族兵种',        ms: 'm4', startW: 15, endW: 15, progress: 60,  status: 'doing', note: '8 兵种 .tres 已齐（含银甲/投石/狮鹫/十字军）；飞行寻路 + 攻城 +50% 未做' },
+  { id: 'M4.2', name: '第二英雄',            ms: 'm4', startW: 15, endW: 16, progress: 30,  status: 'doing', note: '雷霆法师 4 技能资源已生成，待挂载' },
+  { id: 'M4.3', name: '主线剧情',            ms: 'm4', startW: 16, endW: 16, progress: 0,   status: 'todo',  note: 'scenes/campaigns/ 空；5 章主线 + 对话系统全无' },
+  { id: 'M4.4', name: '装备系统',            ms: 'm4', startW: 16, endW: 17, progress: 0,   status: 'todo',  note: 'resources/items/ 空' },
+  { id: 'M4.5', name: '全地图内容填充',      ms: 'm4', startW: 17, endW: 17, progress: 0,   status: 'todo',  note: '依赖 M3.3' },
+  { id: 'M4.6', name: '引导教学',            ms: 'm4', startW: 18, endW: 18, progress: 0,   status: 'todo',  note: '新手引导全无' },
+  { id: 'M4.7', name: '数值大平衡',          ms: 'm4', startW: 18, endW: 18, progress: 10,  status: 'todo',  note: '8 兵种数值 v0 已有；自动 1000 局模拟未做' },
+  // M5
+  { id: 'M5.1', name: '商业化系统',          ms: 'm5', startW: 19, endW: 19, progress: 0,   status: 'todo',  note: 'scripts/iap/ 空；Google Play 支付 + 月卡 + 礼包全无' },
+  { id: 'M5.2', name: '系统打磨',            ms: 'm5', startW: 19, endW: 20, progress: 5,   status: 'todo',  note: 'UI 仍是 StyleBoxFlat 占位；audio/ 目录全空（无 BGM/SFX）' },
+  { id: 'M5.3', name: '性能优化',            ms: 'm5', startW: 20, endW: 21, progress: 30,  status: 'doing', note: 'Honor 80 性能达标；中低端机（红米 Note 8）未测试' },
+  { id: 'M5.4', name: '数据埋点',            ms: 'm5', startW: 21, endW: 21, progress: 0,   status: 'todo',  note: 'Firebase Analytics 未接入' },
+  { id: 'M5.5', name: '合规与法务',          ms: 'm5', startW: 21, endW: 21, progress: 0,   status: 'todo',  note: '隐私政策 + 用户协议 + GDPR 全无' },
+  { id: 'M5.6', name: '全方位 QA',           ms: 'm5', startW: 21, endW: 22, progress: 10,  status: 'todo',  note: '383 单测稳定；Bug Bash + 5 设备真机未做' },
+  // M6
+  { id: 'M6.1', name: '封测',                ms: 'm6', startW: 23, endW: 24, progress: 0,   status: 'todo',  note: 'Closed Beta 30-50 玩家招募未启动' },
+  { id: 'M6.2', name: 'Internal Testing',    ms: 'm6', startW: 25, endW: 25, progress: 0,   status: 'todo',  note: 'Google Play Console 配置未启动' },
+  { id: 'M6.3', name: 'Closed Testing',      ms: 'm6', startW: 26, endW: 26, progress: 0,   status: 'todo',  note: '1000+ 玩家公开测试未启动' },
+  { id: 'M6.4', name: '公开上架',            ms: 'm6', startW: 27, endW: 27, progress: 0,   status: 'todo',  note: '商店页面 + 多语言 + 上架审核未启动' },
+  { id: 'M6.5', name: '上线后运营',          ms: 'm6', startW: 28, endW: 30, progress: 0,   status: 'todo',  note: 'DAU/留存监控 + 1.1 版本规划未启动' },
+];
+
+const STATUS_LABEL = { done: '✅ 完成', doing: '🚧 进行中', todo: '⏸ 未开始' };
+
+// =================== 渲染甘特图周次表头 ===================
+const weeksHeader = document.getElementById('gantt-weeks-header');
+for (let w = 1; w <= PROJECT_TOTAL_WEEKS; w++) {
+  const div = document.createElement('div');
+  div.textContent = 'W' + w;
+  weeksHeader.appendChild(div);
+}
+
+// =================== 渲染甘特图行 ===================
+const rowsRoot = document.getElementById('gantt-rows');
+const totalCols = PROJECT_TOTAL_WEEKS;
+
+for (const t of tasks) {
+  const row = document.createElement('div');
+  row.className = 'gantt-row';
+  row.style.display = 'contents';
+
+  const label = document.createElement('div');
+  label.className = 'gantt-label';
+  label.style.setProperty('--mc', `var(--${t.ms})`);
+  label.innerHTML = `<span class="dot"></span><b style="color:var(--muted);font-size:11px;width:42px">${t.id}</b><span>${t.name}</span>`;
+  row.appendChild(label);
+
+  const track = document.createElement('div');
+  track.className = 'gantt-track';
+  // 网格背景
+  for (let i = 0; i < totalCols; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'grid-cell';
+    track.appendChild(cell);
+  }
+
+  // 任务条
+  const bar = document.createElement('div');
+  bar.className = 'gantt-bar';
+  bar.style.setProperty('--mc', `var(--${t.ms})`);
+  const left = ((t.startW - 1) / totalCols) * 100;
+  const width = ((t.endW - t.startW + 1) / totalCols) * 100;
+  bar.style.left = left + '%';
+  bar.style.width = width + '%';
+  bar.title = `${t.id} ${t.name}\nW${t.startW}-W${t.endW} · 进度 ${t.progress}%\n${t.note}`;
+
+  const prog = document.createElement('div');
+  prog.className = 'progress';
+  prog.style.width = t.progress + '%';
+  bar.appendChild(prog);
+
+  const lbl = document.createElement('span');
+  lbl.className = 'label';
+  lbl.textContent = `${t.id} · ${t.progress}%`;
+  bar.appendChild(lbl);
+
+  track.appendChild(bar);
+
+  // TODAY 标线（只在第一行加，其他行复用 CSS）
+  if (t === tasks[0]) {
+    // 改为页面级标线
+  }
+  row.appendChild(track);
+
+  rowsRoot.appendChild(row);
+}
+
+// 添加 today 标线（覆盖整个甘特图）
+const todayLine = document.createElement('div');
+todayLine.className = 'gantt-today';
+const todayLeft = ((TODAY_WEEK - 1) / totalCols) * 100;
+todayLine.style.left = `calc(220px + (100% - 220px) * ${todayLeft / 100})`;
+todayLine.style.position = 'absolute';
+const ganttContainer = document.querySelector('.gantt-wrap');
+ganttContainer.style.position = 'relative';
+todayLine.style.top = '40px';
+todayLine.style.bottom = '40px';
+ganttContainer.appendChild(todayLine);
+
+// =================== 渲染表格 ===================
+const tbody = document.getElementById('task-tbody');
+const groupNames = {
+  m0: 'M0 · 立项与原型骨架（W1-W2）',
+  m1: 'M1 · 战斗 Vertical Slice（W3-W6）',
+  m2: 'M2 · 大本营核心循环（W7-W10）',
+  m3: 'M3 · 大地图与多线（W11-W14）',
+  m4: 'M4 · 内容与平衡（W15-W18）',
+  m5: 'M5 · 商业化与打磨（W19-W22）',
+  m6: 'M6 · 内测与上架（W23-W30）',
+};
+
+let currentMs = '';
+for (const t of tasks) {
+  if (t.ms !== currentMs) {
+    currentMs = t.ms;
+    const sectionRow = document.createElement('tr');
+    sectionRow.className = 'ms-section';
+    sectionRow.innerHTML = `<td colspan="6" style="border-left: 4px solid var(--${t.ms})">${groupNames[t.ms]}</td>`;
+    tbody.appendChild(sectionRow);
+  }
+  const tr = document.createElement('tr');
+  tr.innerHTML = `
+    <td><b>${t.id}</b></td>
+    <td>${t.name}</td>
+    <td style="color:var(--muted)">W${t.startW}${t.endW > t.startW ? '-W'+t.endW : ''}</td>
+    <td>
+      <div class="progress-cell">
+        <div class="bar"><i style="width:${t.progress}%; background: var(--${t.ms});"></i></div>
+        <span class="pct">${t.progress}%</span>
+      </div>
+    </td>
+    <td><span class="pill ${t.status}">${STATUS_LABEL[t.status]}</span></td>
+    <td style="color:var(--muted); font-size:12px;">${t.note}</td>
+  `;
+  tbody.appendChild(tr);
+}
+</script>
+
+</body>
+</html>

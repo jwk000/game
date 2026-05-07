@@ -104,6 +104,14 @@ class_name UnitData
 @export_file("*.ogg") var sfx_attack_path: String = ""
 ## Sound effect on death.
 @export_file("*.ogg") var sfx_death_path: String = ""
+## v0.0.8: Sound effect when this unit is hit (received damage).
+## When empty, runtime falls back to audio/sfx/units/_shared/melee_hit.ogg
+## (or the appropriate shared sfx by attack type).
+@export_file("*.ogg") var sfx_hit_path: String = ""
+## v0.0.8: Sound effect for one footstep. Triggered on walk-cycle frame 0
+## and frame 3 (~half-cycle apart) so a 6-frame walk @10 fps emits ~3 footsteps
+## per second per unit. Falls back to audio/sfx/units/_shared/footstep_*.ogg.
+@export_file("*.ogg") var sfx_footstep_path: String = ""
 
 
 # ─── Computed Helpers ────────────────────────────────────────────────────────

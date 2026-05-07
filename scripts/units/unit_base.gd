@@ -88,12 +88,18 @@ var _sprite: AnimatedSprite2D = null
 ## v0.0.6 Phase 3 — JSON-driven skeletal rig built from
 ##   art/units_skeletal/{race}/{unit_id}/atlas.json + atlas_rgba.png
 ##   data/rigs/{rig_id}.json (e.g. human_v2.json)
-## Preferred over `_sprite` when both exist: skeletal carries 12-bone
-## animation richness that pre-rendered SpriteFrames can't match without
-## ballooning disk + AI-generation cost. Falls back to AnimatedSprite2D for
-## units that don't yet have a Phase-3 atlas authored.
+## v0.0.8: deprecated as primary; kept as **fallback** below SeqAtlasUnitRig
+## because skeletal stitching from AI-generated atlases never reliably
+## converged. Skeletal code/assets stay shipped so we can A/B compare and
+## so units that haven't yet been re-baked as sequence atlases still render.
 var _skeletal: Node2D = null   # actually SkeletalUnitRig but kept Node2D-typed
 							   # to avoid forcing a class import in headless tests
+
+## v0.0.8 — Sequence-frame atlas rig. Highest priority renderer when an
+##   art/units_seq/{race}/{unit_id}/atlas.json is present. See
+##   docs/03-units-races/units-sequence-atlas-spec.md for the file format.
+## Stored as Node2D for the same headless-test reason as `_skeletal`.
+var _seq_rig: Node2D = null
 
 ## ColorRect placeholder. Used as fallback when no sprite_frames load, AND
 ## also kept around for headless smoke tests that don't load actual PNGs.
@@ -103,9 +109,14 @@ var _hp_bar: ColorRect = null
 var _hp_bar_bg: ColorRect = null
 var _label: Label = null
 
-## Current animation state (T113). One of: &"idle" / &"walk" / &"attack" / &"death".
+## Current animation state. One of: &"idle" / &"walk" / &"attack" / &"hit" / &"death".
 ## Drives _sprite.play(...) transitions via _set_anim_state(); the death state
 ## is sticky (once entered, no further transitions occur).
+##
+## v0.0.8.1 — &"hit" was added. The state name "death" is kept here for
+## historical reasons (and to avoid touching the AnimatedSprite2D /
+## SkeletalUnitRig fallback paths that already use it); SeqAtlasUnitRig
+## maps "death" → "die" in _set_anim_state below to satisfy the new spec.
 var _anim_state: StringName = &"idle"
 
 ## Last horizontal facing direction (-1 = left, +1 = right). Updated whenever
@@ -227,6 +238,16 @@ func take_damage(amount: int, source: UnitBase = null) -> void:
 	# the body's modulate channel one frame later.
 	if current_hp > 0:
 		_play_hit_flash()
+		# v0.0.8.1 — drive the sequence-frame state machine into HIT state
+		# (synthetic action: posture is held at idle frame 0, hit_flash
+		# above does the visual punch, the rig auto-bounces back to
+		# walk/idle when hit duration elapses). Skipped on lethal hit
+		# because _die → death state preempts everything.
+		# We use _set_anim_state so the call routes through whichever
+		# renderer is active; SkeletalUnitRig / AnimatedSprite2D paths
+		# don't have a hit animation and silently no-op (see
+		# _set_anim_state's renderer switch).
+		_set_anim_state(&"hit")
 
 	if current_hp == 0:
 		_die(source)
@@ -397,16 +418,18 @@ func _tick_movement(delta: float) -> void:
 ## Also updates sprite facing each tick. Takes delta so facing can ease at
 ## a controlled rate (UnitData.turn_rate).
 func _sync_anim_to_movement(delta: float) -> void:
-	if _sprite == null and _skeletal == null:
+	if _sprite == null and _skeletal == null and _seq_rig == null:
 		return
 	if _anim_state == &"death":
 		return
-	# Don't yank attack anim mid-swing. Both renderers expose the same
-	# is_playing()/get_current_animation() shape — use whichever is
-	# active.
+	# Don't yank attack anim mid-swing. All three renderers expose the same
+	# is_playing()/get_current_animation() shape — use whichever is active.
 	var attack_in_flight: bool = false
 	if _anim_state == &"attack":
-		if _skeletal != null:
+		if _seq_rig != null:
+			attack_in_flight = bool(_seq_rig.call("is_playing")) \
+				and StringName(_seq_rig.call("get_current_animation")) == &"attack"
+		elif _skeletal != null:
 			attack_in_flight = bool(_skeletal.call("is_playing")) \
 				and StringName(_skeletal.call("get_current_animation")) == &"attack"
 		elif _sprite != null:
@@ -638,9 +661,24 @@ func _ensure_visuals() -> void:
 	var body_diameter: float = data.collision_radius * 2.0 * VISUAL_SCALE
 	var body_radius: float = body_diameter * 0.5
 
-	# v0.0.6 Phase 3: Skeletal rig has highest priority. If atlas.json +
-	# rig file are available for this unit, build a SkeletalUnitRig.
-	# Falls back to T113 AnimatedSprite2D, then to ColorRect placeholder.
+	# v0.0.8: Sequence-frame atlas rig has highest priority. If atlas.json
+	# is available under art/units_seq/{race}/{unit_id}/, build a
+	# SeqAtlasUnitRig. Else fall through to skeletal (v0.0.6) → SpriteFrames
+	# (T113) → ColorRect placeholder.
+	if _try_build_seq_atlas_rig(body_diameter):
+		print("[UnitBase] %s/%s rendered via SeqAtlasUnitRig (v0.0.8)"
+			% [GameEnums.Race.keys()[data.race], String(data.unit_id)])
+		_visual = ColorRect.new()
+		_visual.size = Vector2(body_diameter * 0.7, 6.0)
+		_visual.position = Vector2(-body_diameter * 0.35, body_radius - 3.0)
+		_visual.color = Color(0.0, 0.0, 0.0, 0.35)
+		add_child(_visual)
+		_anim_state = &"idle"
+		_build_hp_bar_and_label(body_diameter, body_radius)
+		return
+
+	# v0.0.6 Phase 3: Skeletal rig as fallback. If atlas.json + rig file are
+	# available for this unit, build a SkeletalUnitRig.
 	if _try_build_skeletal_rig(body_diameter):
 		print("[UnitBase] %s/%s rendered via SkeletalUnitRig (Phase 3)"
 			% [GameEnums.Race.keys()[data.race], String(data.unit_id)])
@@ -834,18 +872,76 @@ func _play_hit_flash() -> void:
 ## Used by hit-flash so the modulate change scopes to just the body, not
 ## to self (which would also flash HP bar / label / footprint shadow).
 func _body_node() -> CanvasItem:
+	if _seq_rig != null and is_instance_valid(_seq_rig):
+		return _seq_rig
 	if _skeletal != null and is_instance_valid(_skeletal):
 		return _skeletal
 	if _sprite != null and is_instance_valid(_sprite):
 		return _sprite
 	# Fallback: the placeholder rect doubles as both body AND footprint
 	# in non-art mode, so flashing it is acceptable.
-	if _visual != null and is_instance_valid(_visual) and _sprite == null and _skeletal == null:
+	if _visual != null and is_instance_valid(_visual) \
+			and _sprite == null and _skeletal == null and _seq_rig == null:
 		return _visual
 	return null
 
 
 # ─── Sprite / Animation (T113) ──────────────────────────────────────────────
+
+## v0.0.8 — Try to construct a SeqAtlasUnitRig for this unit. Returns true
+## on success (rig built + added as child), false otherwise (caller falls
+## through to the skeletal / SpriteFrames / ColorRect path).
+##
+## Required files (one of):
+##   res://art/units_seq/{race}/{unit_id}/atlas.json + atlas.png
+##
+## Why this is the highest-priority path:
+##   - Sequence-frame is the most-debugged 2D RTS rendering technique
+##     (no per-bone stitching to misbehave).
+##   - 4-direction baked frames + horizontal flip = 8-direction visuals
+##     with 1/2 the AI-generation cost of authoring 8 directions.
+##
+## Scaling: SeqAtlasUnitRig holds frame cells of `target_height` px tall
+## (default 128). UnitBase scales the rig so that `target_height` fits
+## body_diameter on screen, exactly mirroring the SpriteFrames + Skeletal
+## paths so HP bar / label offsets don't need re-tuning.
+func _try_build_seq_atlas_rig(body_diameter: float) -> bool:
+	if data == null or data.unit_id == &"":
+		return false
+	if data.race < 0 or data.race >= GameEnums.Race.size():
+		return false
+	var race_str := String(GameEnums.Race.keys()[data.race]).to_lower()
+	if race_str == "" or race_str == "neutral":
+		return false
+	var atlas_dir := "res://art/units_seq/%s/%s" % [race_str, data.unit_id]
+	var atlas_json := atlas_dir + "/atlas.json"
+	var atlas_img := atlas_dir + "/atlas.png"
+	if not FileAccess.file_exists(atlas_json):
+		return false
+	if not ResourceLoader.exists(atlas_img):
+		return false
+
+	var rig_script: GDScript = load("res://scripts/units/seq_atlas_unit_rig.gd")
+	if rig_script == null:
+		return false
+	_seq_rig = rig_script.new()
+	_seq_rig.set("atlas_json_path", atlas_json)
+	_seq_rig.set("auto_play_idle", true)
+	_seq_rig.modulate = _faction_tint()
+	add_child(_seq_rig)
+
+	# Match the SpriteFrames / Skeletal scaling convention. Read the rig's
+	# target_height and rescale so the rendered figure ends up body_diameter
+	# pixels tall.
+	var atlas_data: Variant = _seq_rig.get("_atlas_data")
+	if typeof(atlas_data) == TYPE_DICTIONARY:
+		var anchor: Dictionary = (atlas_data as Dictionary).get("anchor", {})
+		var th: float = float(anchor.get("target_height", 128.0))
+		if th > 0:
+			var k: float = body_diameter / th
+			_seq_rig.scale *= k
+	return true
+
 
 ## v0.0.6 Phase 3 — Try to construct a SkeletalUnitRig for this unit.
 ## Returns true on success (rig built + added as child), false otherwise
@@ -964,28 +1060,51 @@ func _faction_tint() -> Color:
 ## Drive sprite animation transitions. Idempotent (re-calling with the same
 ## state is a no-op, so it's safe to call from per-frame ticks).
 ##
-## State semantics:
+## State semantics (v0.0.8.1):
 ##   &"idle"   — looped breathing pose, default when no movement / no target
 ##   &"walk"   — looped, played whenever |velocity| > a small threshold
 ##   &"attack" — one-shot per swing, triggered from _perform_attack()
-##   &"death"  — one-shot, sticky (never transitions out)
+##   &"hit"    — one-shot, synthetic on SeqAtlasUnitRig (idle pose + flash);
+##               no-op on the SkeletalUnitRig and AnimatedSprite2D paths
+##               (those renderers were never given a hit animation, and
+##               _play_hit_flash already provides the visual feedback)
+##   &"death"  — one-shot, sticky (never transitions out). Mapped to the
+##               atlas action "die" when the SeqAtlasUnitRig is active
+##               (the atlas spec uses "die" as the action name).
 func _set_anim_state(state: StringName) -> void:
-	# Both renderers share the early-return guards.
-	if _sprite == null and _skeletal == null:
+	# All three renderers share the early-return guards.
+	if _sprite == null and _skeletal == null and _seq_rig == null:
 		return
 	if _anim_state == &"death":
 		# Death is terminal; ignore any further transitions.
 		return
-	if _anim_state == state and state != &"attack":
-		# Already in this state, and it's not the re-triggerable attack.
+	# Same-state requests pass through for re-triggerable one-shots only
+	# (attack & hit). idle/walk are handled by the rig's own state machine.
+	if _anim_state == state and state != &"attack" and state != &"hit":
 		return
 	_anim_state = state
-	# Skeletal path takes priority when present.
+
+	# Sequence-frame rig takes top priority (v0.0.8.1). Its internal state
+	# machine enforces the "must finish one-shot" rule, so we just forward
+	# the request and trust it to do the right thing.
+	if _seq_rig != null:
+		# Translate UnitBase's historical "death" name to the atlas spec's
+		# "die" action name. SkeletalUnitRig / AnimatedSprite2D continue
+		# to use "death" because their existing assets are keyed that way.
+		var rig_action: StringName = state
+		if state == &"death":
+			rig_action = &"die"
+		_seq_rig.call("play", rig_action)
+		return
+	# Skeletal fallback (v0.0.6) — has no synthetic hit; ignore hit requests.
 	if _skeletal != null:
-		# SkeletalUnitRig.play() already restarts time to 0 internally, so
-		# the attack-from-frame-0 special case is automatic. Mirrors the
-		# AnimatedSprite2D.play() default behaviour we relied on before.
+		if state == &"hit":
+			# Hit-flash above already provides feedback; nothing else to do.
+			return
 		_skeletal.call("play", state)
+		return
+	# AnimatedSprite2D fallback (T113) — same lack of hit animation.
+	if state == &"hit":
 		return
 	# For attack we always restart the anim from frame 0 so each swing plays
 	# in full even if we re-attack mid-frame (e.g. fast units with short
@@ -1005,7 +1124,7 @@ func _set_anim_state(state: StringName) -> void:
 ## instead of looking like teleport-flicker. Also added a velocity deadzone
 ## so sub-pixel horizontal jitter no longer flips facing.
 func _update_facing(delta: float) -> void:
-	if _sprite == null and _skeletal == null:
+	if _sprite == null and _skeletal == null and _seq_rig == null:
 		return
 	# Decide intended facing only when there's clear horizontal intent.
 	var dx: float = 0.0
@@ -1028,13 +1147,27 @@ func _update_facing(delta: float) -> void:
 	elif _facing_visual > _facing_x:
 		_facing_visual = maxf(_facing_visual - step, _facing_x)
 
-	# Apply discretized flip — only flip after we cross 0 so the sprite
-	# isn't mid-stretch during the ease.
-	# AnimatedSprite2D has flip_h; SkeletalUnitRig flips by negating the
-	# whole rig's scale.x (atlas regions can't be flipped per-bone, and
-	# negating scale on the parent Node2D mirrors all child sprites in
-	# place — including the held weapon — which is the intended look).
+	# Build a 2D facing vector for the sequence-frame rig (uses both axes —
+	# it picks SE/NE/SW/NW). For the others we still only flip horizontally.
 	var face_left: bool = _facing_visual < 0.0
+	if _seq_rig != null:
+		# Compose facing vec: x sign from _facing_visual; y sign from
+		# velocity.y (or target dy). Tiny non-zero magnitude is enough.
+		var dy: float = 0.0
+		if absf(velocity.y) >= FACING_VELOCITY_DEADZONE:
+			dy = velocity.y
+		elif current_target != null and is_instance_valid(current_target):
+			dy = current_target.global_position.y - global_position.y
+		# We scale x by 2 so x-bias dominates near horizontal — keeps the
+		# common "running sideways" case from oscillating between SE/NE.
+		var fx: float = _facing_visual if absf(_facing_visual) > 0.05 else (1.0 if not face_left else -1.0)
+		var vec := Vector2(fx * 2.0, dy)
+		# Default to "south" half (more natural in 2.5D RTS) when target is
+		# directly horizontal: dy == 0 → use small +y bias so SE/SW wins.
+		if absf(vec.y) < 1.0:
+			vec.y = 1.0
+		_seq_rig.call("set_facing_vec", vec)
+	# Skeletal: flip via scale.x negation (whole rig mirrors).
 	if _skeletal != null:
 		var s := _skeletal.scale
 		var want_x: float = -absf(s.x) if face_left else absf(s.x)
