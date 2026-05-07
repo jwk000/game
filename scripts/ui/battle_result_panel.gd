@@ -27,13 +27,20 @@ class_name BattleResultPanel
 ##   enemy_alive            : int
 ##   friendly_total         : int
 ##   enemy_total            : int
-##   friendly_kills         : int
-##   friendly_deaths        : int
+##   friendly_kills         : int          # enemies the friendly side killed
+##   friendly_deaths        : int          # friendlies the enemy side killed
 ##   dmg_dealt_to_enemy     : int
 ##   dmg_taken_by_friendly  : int
 ##   duration_ms            : int
 ##
 ## Anything else in the dict is ignored (forward compatibility).
+##
+## v0.0.12 T122-B — value strings now show both factions on a single
+## row separated by " · " (mid-dot). Layout:
+##   <label>      Allies-value · Enemies-value
+## Duration is the only single-value row (battle time is faction-
+## agnostic). The header row at the top of the grid labels the two
+## value columns so players can tell which number is which.
 ##
 ## ─── Signals ─────────────────────────────────────────────────────────
 ## restart_pressed → BattleScene reloads the scene
@@ -313,15 +320,25 @@ func _populate_stats(stats: Dictionary) -> void:
 		_stats_grid.remove_child(child)
 		child.queue_free()
 
+	# v0.0.12 T122-B — header row labels the two value sub-columns.
+	# We use the same _add_stat_row API so the grid still has columns=2
+	# (label / value); the header value cell carries both axis labels
+	# joined by the same mid-dot separator we use for the data rows
+	# ("Allies · Enemies"), keeping eye-flow consistent.
+	_add_stat_row("", "Allies · Enemies")
+
 	# Build each row in display order. Format helpers below collapse
 	# missing keys to "—" so partial dicts (e.g. an early-out battle)
 	# don't crash the grid.
+	#
+	# Duration stays single-valued (battle time is faction-agnostic);
+	# all other rows render dual values "<allies> · <enemies>".
 	_add_stat_row("Duration", _format_duration(int(stats.get("duration_ms", -1))))
-	_add_stat_row("Survivors", _format_survivors(stats))
-	_add_stat_row("Casualties", _format_casualties(stats))
-	_add_stat_row("Kills", _format_int(int(stats.get("friendly_kills", -1))))
-	_add_stat_row("Damage Dealt", _format_int(int(stats.get("dmg_dealt_to_enemy", -1))))
-	_add_stat_row("Damage Taken", _format_int(int(stats.get("dmg_taken_by_friendly", -1))))
+	_add_stat_row("Survivors", _format_survivors_dual(stats))
+	_add_stat_row("Casualties", _format_casualties_dual(stats))
+	_add_stat_row("Kills", _format_kills_dual(stats))
+	_add_stat_row("Damage Dealt", _format_damage_dealt_dual(stats))
+	_add_stat_row("Damage Taken", _format_damage_taken_dual(stats))
 
 
 func _add_stat_row(label_text: String, value_text: String) -> void:
@@ -354,26 +371,73 @@ func _format_duration(ms: int) -> String:
 	return "%ds" % s
 
 
-func _format_int(v: int) -> String:
-	if v < 0:
-		return "—"
-	return "%d" % v
+## v0.0.12 T122-B dual formatters — render "<allies> · <enemies>" so a
+## single row carries both factions' values. Each side independently
+## degrades to "—" when its source keys are missing, e.g. a partial
+## dict that has friendly counts but not enemy counts will show
+## "5 / 5 · —" rather than refusing to render the row.
+
+const _DUAL_SEP: String = " · "
 
 
-func _format_survivors(stats: Dictionary) -> String:
-	var alive: int = int(stats.get("friendly_alive", -1))
-	var total: int = int(stats.get("friendly_total", -1))
+static func _fmt_count_pair(alive: int, total: int) -> String:
 	if alive < 0 or total < 0:
 		return "—"
 	return "%d / %d" % [alive, total]
 
 
-func _format_casualties(stats: Dictionary) -> String:
-	var deaths: int = int(stats.get("friendly_deaths", -1))
-	var total: int = int(stats.get("friendly_total", -1))
-	if deaths < 0 or total < 0:
+static func _fmt_int_or_dash(v: int) -> String:
+	if v < 0:
 		return "—"
-	return "%d / %d" % [deaths, total]
+	return "%d" % v
+
+
+func _format_survivors_dual(stats: Dictionary) -> String:
+	var f_alive: int = int(stats.get("friendly_alive", -1))
+	var f_total: int = int(stats.get("friendly_total", -1))
+	var e_alive: int = int(stats.get("enemy_alive", -1))
+	var e_total: int = int(stats.get("enemy_total", -1))
+	return _fmt_count_pair(f_alive, f_total) + _DUAL_SEP + _fmt_count_pair(e_alive, e_total)
+
+
+func _format_casualties_dual(stats: Dictionary) -> String:
+	# Friendly casualties = friendly_deaths / friendly_total
+	# Enemy casualties    = friendly_kills / enemy_total
+	#                       (the friendly side's kills ARE enemy deaths)
+	var f_deaths: int = int(stats.get("friendly_deaths", -1))
+	var f_total: int = int(stats.get("friendly_total", -1))
+	var e_deaths: int = int(stats.get("friendly_kills", -1))
+	var e_total: int = int(stats.get("enemy_total", -1))
+	return _fmt_count_pair(f_deaths, f_total) + _DUAL_SEP + _fmt_count_pair(e_deaths, e_total)
+
+
+func _format_kills_dual(stats: Dictionary) -> String:
+	# Friendly kills = enemies the friendly side killed = friendly_kills
+	# Enemy kills    = friendlies the enemy side killed = friendly_deaths
+	var f_kills: int = int(stats.get("friendly_kills", -1))
+	var e_kills: int = int(stats.get("friendly_deaths", -1))
+	return _fmt_int_or_dash(f_kills) + _DUAL_SEP + _fmt_int_or_dash(e_kills)
+
+
+func _format_damage_dealt_dual(stats: Dictionary) -> String:
+	# Friendly dealt = dmg_dealt_to_enemy
+	# Enemy dealt    = dmg_taken_by_friendly  (mirror — what enemies
+	#                  output equals what friendlies absorbed)
+	var f_dealt: int = int(stats.get("dmg_dealt_to_enemy", -1))
+	var e_dealt: int = int(stats.get("dmg_taken_by_friendly", -1))
+	return _fmt_int_or_dash(f_dealt) + _DUAL_SEP + _fmt_int_or_dash(e_dealt)
+
+
+func _format_damage_taken_dual(stats: Dictionary) -> String:
+	# Friendly taken = dmg_taken_by_friendly
+	# Enemy taken    = dmg_dealt_to_enemy     (mirror of damage_dealt)
+	# Yes Damage Dealt and Damage Taken are mirror rows by design —
+	# they read very differently for the player ("we dealt 420 / they
+	# dealt 380" vs. "we took 380 / they took 420") and keeping both
+	# rows preserves the symmetric 6-stat layout from v0.0.9.
+	var f_taken: int = int(stats.get("dmg_taken_by_friendly", -1))
+	var e_taken: int = int(stats.get("dmg_dealt_to_enemy", -1))
+	return _fmt_int_or_dash(f_taken) + _DUAL_SEP + _fmt_int_or_dash(e_taken)
 
 
 # ─── Button Callbacks ────────────────────────────────────────────────
