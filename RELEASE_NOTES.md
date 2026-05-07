@@ -15,7 +15,7 @@
 
 **交付日期**：2026-05-07
 **对应里程碑**：M1 T120（战斗 UI 第一刀；与 M2 v0.0.6 骨骼动画并行，本版本仍不动美术资源）
-**Git HEAD**：115c3c6（runtime + UI）/ 5305d9f（47 单测）/ pending（docs + capture，下次 backfill 补）
+**Git HEAD**：115c3c6（runtime + UI）/ 5305d9f（47 单测）/ 66aab66（docs + capture）
 
 ---
 
