@@ -83,18 +83,22 @@ BONE_KEYS = [
 # not from atlas.json. Keep them aligned with rig.json for human consumers
 # of atlas.json (e.g. operators tweaking pivots in the dev overlay).
 BONE_Z = {
-    "head": 2,
-    "torso_upper": 0,
-    "pelvis": 0,
-    "arm_l_upper": 1,
-    "arm_l_fore": 1,
-    "arm_r_upper": -1,
-    "arm_r_fore": -1,
+    # Phase-3 z-stack revision (2026-05-07): all non-negative, with a wider
+    # spread so far-side limbs render behind the torso and near-side limbs
+    # render in front. See data/rigs/human_v2.json bone docs for the full
+    # rationale and required ordering.
     "leg_l_upper": 1,
-    "leg_l_lower": 1,
-    "leg_r_upper": -1,
-    "leg_r_lower": -1,
-    "weapon": 3,   # always-in-front; matches human_v2.json
+    "leg_l_lower": 2,
+    "arm_l_upper": 2,
+    "arm_l_fore": 2,
+    "pelvis": 3,
+    "torso_upper": 4,
+    "leg_r_upper": 5,
+    "leg_r_lower": 5,
+    "arm_r_upper": 6,
+    "arm_r_fore": 6,
+    "head": 7,
+    "weapon": 8,
 }
 
 # Bone parent → used when emitting joint_to_parent default.
@@ -538,39 +542,71 @@ def assign_spatial_labels(
     out[pelvis_i] = "pelvis"
     used.add(pelvis_i)
 
-    # 5. Remaining 8 bboxes = 4 arms (above pelvis y) + 4 legs (below).
+    # 5. Remaining bboxes = 4 arms (above pelvis y) + 4 legs (below).
+    # When the AI generated >12 components (extra decorations, dropped
+    # robe folds, etc.), we still want to find the four arm-pieces and
+    # four leg-pieces that the canonical 12-bone rig requires. Strategy:
+    # split candidates into arm-side (above pelvis_yc) and leg-side
+    # (below). For each side we expect an L/R column structure (atlas
+    # prompt mandates parts laid out in rows around the centre line).
+    # Cluster by x-centre into LEFT (xc < image_centre) vs RIGHT
+    # (xc >= image_centre) columns, then within each column take
+    # top 2 by y (upper / fore for arms; upper / lower for legs).
     pelvis_yc = yc(pelvis_i)
     candidates = [i for i in range(n) if i not in used]
+    image_xc = W / 2
     arms = [i for i in candidates if yc(i) <= pelvis_yc]
     legs = [i for i in candidates if yc(i) > pelvis_yc]
 
-    # If counts wrong, fall back to top 4 by y vs bottom 4.
-    if len(arms) != 4 or len(legs) != 4:
+    # If counts wrong, fall back to top-by-y vs bottom-by-y split.
+    if len(arms) < 4 or len(legs) < 4:
         sorted_by_y = sorted(candidates, key=yc)
-        arms = sorted_by_y[:4]
-        legs = sorted_by_y[4:8]
+        if len(arms) < 4:
+            arms = sorted_by_y[:max(4, len(arms))]
+        if len(legs) < 4:
+            legs = sorted_by_y[-max(4, len(legs)):]
 
-    # Arms: top 2 = upper, bottom 2 = fore. Within each pair, sort x.
-    arms_by_y = sorted(arms, key=yc)
-    upper_arms = sorted(arms_by_y[:2], key=xc)
-    fore_arms = sorted(arms_by_y[2:], key=xc)
-    if len(upper_arms) == 2:
-        out[upper_arms[0]] = "arm_r_upper"  # smaller x = atlas-left = char-right
-        out[upper_arms[1]] = "arm_l_upper"
-    if len(fore_arms) == 2:
-        out[fore_arms[0]] = "arm_r_fore"
-        out[fore_arms[1]] = "arm_l_fore"
+    def select_pair_per_column(
+        idxs: List[int],
+        top_label: str,
+        bot_label: str,
+        out_arr: List[str],
+    ) -> None:
+        """For each column (LEFT / RIGHT half), pick the bbox with smallest
+        y as `_upper` (or top_label) and the bbox with largest y as
+        `_fore`/`_lower` (or bot_label). Bboxes in between (excess
+        components) are simply ignored — better to have 12 cleanly
+        labelled parts than 14 confused ones.
+        """
+        prefix_l = top_label.split("_")[0]   # 'arm' or 'leg'
+        # Determine LEFT/RIGHT character side from x-centre.
+        # smaller xc → atlas-LEFT → character-RIGHT (since char faces
+        # lower-right in atlas convention).
+        left_col = [i for i in idxs if xc(i) < image_xc]
+        right_col = [i for i in idxs if xc(i) >= image_xc]
+        # If a column is empty (e.g. all 4 arms drifted to one side),
+        # bisect by xc instead.
+        if not left_col or not right_col:
+            sorted_x = sorted(idxs, key=xc)
+            half = len(sorted_x) // 2
+            left_col = sorted_x[:half] if half else sorted_x[:1]
+            right_col = sorted_x[half:] if half else sorted_x[1:]
+        # Sort each column top→bottom; pick first as upper, last as lower.
+        left_col_sorted = sorted(left_col, key=yc)
+        right_col_sorted = sorted(right_col, key=yc)
+        if left_col_sorted:
+            out_arr[left_col_sorted[0]] = f"{prefix_l}_r_{top_label.split('_')[-1]}"
+            if len(left_col_sorted) >= 2:
+                out_arr[left_col_sorted[-1]] = f"{prefix_l}_r_{bot_label.split('_')[-1]}"
+        if right_col_sorted:
+            out_arr[right_col_sorted[0]] = f"{prefix_l}_l_{top_label.split('_')[-1]}"
+            if len(right_col_sorted) >= 2:
+                out_arr[right_col_sorted[-1]] = f"{prefix_l}_l_{bot_label.split('_')[-1]}"
 
-    # Legs: top 2 = thighs (upper), bottom 2 = shins (lower).
-    legs_by_y = sorted(legs, key=yc)
-    thighs = sorted(legs_by_y[:2], key=xc)
-    shins = sorted(legs_by_y[2:], key=xc)
-    if len(thighs) == 2:
-        out[thighs[0]] = "leg_r_upper"
-        out[thighs[1]] = "leg_l_upper"
-    if len(shins) == 2:
-        out[shins[0]] = "leg_r_lower"
-        out[shins[1]] = "leg_l_lower"
+    # Arms: per column, smallest y = upper-arm, largest y = forearm.
+    select_pair_per_column(arms, "arm_upper", "arm_fore", out)
+    # Legs: per column, smallest y = thigh (upper), largest y = shin (lower).
+    select_pair_per_column(legs, "leg_upper", "leg_lower", out)
 
     return out
 

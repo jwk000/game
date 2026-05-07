@@ -63,6 +63,14 @@ node_modules/
 .python-version
 .venv/
 
+# ─── Skeletal-rig pipeline logs ──────────────────────────────────────────────
+# generate_unit_atlas.py keeps per-attempt PNGs / prompts under
+# art/units_skeletal/<race>/<unit>/_logs/ for debugging when an atlas
+# fails the 12-component QA. The canonical asset (atlas.png /
+# atlas_rgba.png / atlas.json / atlas_overlay.png) is committed; the
+# log directory is local-only and quickly grows to ~10MB per unit.
+art/units_skeletal/**/_logs/
+
 # ─── User-specific ───────────────────────────────────────────────────────────
 local.properties
 .user.cfg
