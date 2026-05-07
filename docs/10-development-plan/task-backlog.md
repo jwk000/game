@@ -82,7 +82,7 @@
 - v0.0.13（commit `433cece`）：T120-D HUD 速度倍率持续显示（SpeedLabel + 4 档色彩语义 + 三 EventBus 信号订阅 + 11 新单测）
 - v0.0.14（commit `06b94fe`）：T122-C 战斗结算面板 MVP Unit 行（BattleMvpScorer 计分公式 + BattleScene per-unit stats 累加器 + BattleResultPanel MVP badge 头像名字 K/D/T microline + 17 scorer 新单测 + 6 panel 新单测）
 - v0.0.15（commit `40f7533`）：T122-D MVP 入场动画（BattleResultPanel 三阶段 Tween：0.30s 延迟 + 0.25s 弹入 + 0.30s 闪烁，pivot 居中 + tween 生命周期管理 + skip_mvp_animation_to_end 测试 helper + 7 新单测）
-- v0.0.16（commit 待 backfill）：T122-F 失败仗 MVP 配色变体（BattleResultPanel outcome-aware 分支：胜利保持 v0.0.15；失败走 2 阶段无闪光 + 银蓝色 font_color override + 0.40s 缓淡入 + TRANS_QUAD + capture_defeat_panel.gd 独立验收脚本 + 6 新单测）
+- v0.0.16（commit `130dd62`）：T122-F 失败仗 MVP 配色变体（BattleResultPanel outcome-aware 分支：胜利保持 v0.0.15；失败走 2 阶段无闪光 + 银蓝色 font_color override + 0.40s 缓淡入 + TRANS_QUAD + capture_defeat_panel.gd 独立验收脚本 + 6 新单测）
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 
