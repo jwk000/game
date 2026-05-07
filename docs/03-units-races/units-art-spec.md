@@ -332,6 +332,52 @@ torso_upper (root, +y 朝下)
 }
 ```
 
+### 3.4.1 v0.0.7 — 普通兵种 unit_overrides（每兵种一套 attack）
+
+> **历史**：v0.0.6 Phase 3 ship 时所有兵种共享 rig.json 里的同一个 `attack` 动画（横扫一剑）。验收反馈"弓箭手不能拉弓、牧师不能施治、所有人都在劈砍"。Phase 3.5 引入 `unit_overrides` 字段，让每个 unit_id 在共用骨架的同时拥有自己的标志性动作。
+
+格式（写在 `data/rigs/<rig_id>.json` 顶层）：
+
+```jsonc
+{
+  "rig_id": "human_v2",
+  "bones": { ... },
+  "animations": { "idle": {...}, "walk": {...}, "attack": {...}, "death": {...} },
+  "unit_overrides": {
+    "h2_longbow":      { "attack": { "duration": 0.8, "tracks": { /* 拉弦 */ }}},
+    "h3_field_priest": { "attack": { "duration": 0.9, "tracks": { /* 施治 */ }}},
+    "h4_sorceress":    { "attack": { "duration": 0.7, "tracks": { /* 抛冰术 */ }}},
+    "h5_silver_knight":{ "attack": { "duration": 0.8, "tracks": { /* 重击 */ }}},
+    "h8_crusader_captain":{ "attack": { "duration": 1.0, "tracks": { /* 大剑斜劈 */ }}}
+  }
+}
+```
+
+合并规则：`SkeletalUnitRig.load_rig()` 用 `_animations = animations.duplicate()` 起步，再把 `unit_overrides[unit_id]` 里的每个 anim 整体替换进去（**整块替换**，不深合并 tracks——更易理解、更易调试）。其他兵种没列入 override 的，自动走 base `attack`。
+
+### 3.4.2 z-stack 修订（v0.0.7）
+
+> **历史**：v0.0.6 Phase 3 文档已申明"全部非负、越大越前"，但实际 `human_v2.json` 仍把 `arm_r_*` / `leg_r_*` 标成 z=-1，导致它们沉到背景 ColorRect 之后；验收时表现为"少一条腿、少一条手臂"。
+
+最终生效的 z 表（Phase 3.5）：
+
+| bone | z | 说明 |
+|---|---|---|
+| `leg_l_upper` | 1 | 远侧腿（角色左 = 屏幕右），最深 |
+| `leg_l_lower` | 2 | 远侧小腿+靴 |
+| `arm_l_upper` | 2 | 远侧臂 |
+| `arm_l_fore` | 2 | 远侧前臂 |
+| `pelvis` | 3 | 腰带在远腿之前 |
+| `torso_upper` | 4 | 胸甲 |
+| `leg_r_upper` | 5 | 近侧腿 |
+| `leg_r_lower` | 5 | 近侧小腿+靴 |
+| `arm_r_upper` | 6 | 近侧臂（持武器侧）|
+| `arm_r_fore` | 6 | 近侧前臂 |
+| `head` | 7 | 头永远在前（举臂时不被前臂盖住）|
+| `weapon` | 8 | 武器最前 |
+
+`tools/art/atlas_infer.py` 的 `BONE_Z` 表与 `data/rigs/human_v2.json` 同步使用此表；既有 atlas.json 通过简单的 sed-style 升级即可（之前生成的 6 份 atlas.json 已全量重写）。
+
 ---
 
 ## 3.5. atlas.json 几何描述格式
