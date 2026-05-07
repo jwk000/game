@@ -36,8 +36,13 @@ var first_splash_captured := false
 var victory_captured := false
 var battle_finished := false
 
-# Timeline samples @ 60fps: t=0.5s, 3s, 6s, 12s, 20s, 30s, 40s
-const TIMELINE_FRAMES := [30, 180, 360, 720, 1200, 1800, 2400]
+# Timeline samples @ 60fps: t=0.5s, 3s, 6s, 12s, 20s, 30s, 40s.
+# v0.0.17 T120-F adds 410 / 430 / 450 — a tight burst right after the
+# 4× UI demo at frame 394. By that frame multiple units are typically
+# trading hits per tick (4× pace + closed range), so we get high
+# odds of catching a floating damage label mid-flight in at least
+# one frame.
+const TIMELINE_FRAMES := [30, 180, 360, 410, 430, 450, 720, 1200, 1800, 2400]
 
 # v0.0.8 T120 — orchestrate UI demos at chosen frames so screenshots
 # show the SpeedPanel + UnitInfoPanel in their various states.

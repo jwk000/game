@@ -702,6 +702,41 @@ func _on_any_unit_damaged(unit: Node, amount: int, _source: Node) -> void:
 	else:
 		intensity = 0.70
 	_camera_shake.kick(intensity)
+	# v0.0.17 T120-F — pop a floating damage number above the victim
+	# so players can read individual hit values without scrubbing the
+	# HP bar. Spawned on the BattleScene root so they share the world
+	# transform with the unit but aren't parented to it (would get
+	# freed alongside the unit on death — defeats the purpose for the
+	# killing blow).
+	_spawn_floating_damage_label(ub, amount)
+
+
+## v0.0.17 T120-F — instantiate a FloatingDamageLabel at the victim's
+## current world position + an upward offset so the text appears above
+## the unit's head, not on top of their sprite. The label self-frees
+## via tween, so we don't track it.
+##
+## Why we don't reuse a pool: each label lives 0.6s and a busy 8v8
+## fight produces ~5 labels/s peak, so steady-state is ~3 active —
+## the queue_free + create_tween churn is negligible compared to a
+## pool's added complexity. Profile-confirm in M3 if it shows up.
+const FLOATING_DMG_OFFSET_Y: float = -40.0
+
+
+func _spawn_floating_damage_label(unit: UnitBase, amount: int) -> void:
+	if amount <= 0:
+		return
+	if unit == null or not is_instance_valid(unit):
+		return
+	var label: FloatingDamageLabel = FloatingDamageLabel.new()
+	# Add to the BattleScene tree (this) so the label inherits the
+	# world transform from the same root as units. Adding to a HUD
+	# CanvasLayer would put the label in screen space and we'd need to
+	# project the unit's world coord every frame to track the moving
+	# target — overkill for a 0.6s effect.
+	add_child(label)
+	label.global_position = unit.global_position + Vector2(0, FLOATING_DMG_OFFSET_Y)
+	label.setup(amount)
 
 
 ## Snap camera onto the highest-priority live friendly. Called from
