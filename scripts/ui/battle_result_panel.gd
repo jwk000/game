@@ -42,6 +42,12 @@ class_name BattleResultPanel
 ## agnostic). The header row at the top of the grid labels the two
 ## value columns so players can tell which number is which.
 ##
+## v0.0.14 T122-C — appended "MVP" row below the stats grid showing
+## the most-contributing friendly unit's avatar + name + (K/D/T)
+## micro-stats. Stats payload may include a "mvp" Dictionary (the one
+## BattleMvpScorer.pick_mvp returns, or {} when no candidate).
+## Empty MVP → entire row hides (no badge, no spacer cost).
+##
 ## ─── Signals ─────────────────────────────────────────────────────────
 ## restart_pressed → BattleScene reloads the scene
 ## back_pressed    → BattleScene returns to main menu
@@ -79,6 +85,13 @@ var _title_label: Label = null
 var _stats_grid: GridContainer = null
 var _restart_button: Button = null
 var _back_button: Button = null
+# v0.0.14 T122-C — MVP badge row (avatar + name + K/D/T microline).
+# Sits between the stats grid and the action buttons; visibility flips
+# based on whether stats["mvp"] is a non-empty dict.
+var _mvp_row: HBoxContainer = null
+var _mvp_avatar: TextureRect = null
+var _mvp_name_label: Label = null
+var _mvp_microline_label: Label = null
 
 # ─── State ───────────────────────────────────────────────────────────
 var _shown: bool = false
@@ -184,6 +197,9 @@ func _build_ui() -> void:
 	_stats_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.add_child(_stats_grid)
 
+	# v0.0.14 T122-C — MVP badge. Hidden until populated.
+	_build_mvp_row(vbox)
+
 	# Spacer.
 	var spacer := Control.new()
 	spacer.name = "Spacer"
@@ -205,6 +221,121 @@ func _build_ui() -> void:
 	_back_button = _make_button("BackToMenu", "Back to Menu")
 	_back_button.pressed.connect(_on_back_pressed_internal)
 	hbox.add_child(_back_button)
+
+
+## v0.0.14 T122-C — build the MVP badge row scaffolding. Always
+## constructs the nodes; visibility starts off (hidden until a non-
+## empty mvp dict comes in). Visual layout left-to-right:
+##   [60×60 avatar TextureRect] [VBox: NAME label, K · D · T microline]
+const MVP_AVATAR_SIZE: Vector2 = Vector2(60, 60)
+const MVP_NAME_FONT_SIZE: int = 30
+const MVP_MICROLINE_FONT_SIZE: int = 22
+const COLOR_MVP_NAME: Color = Color(0.96, 0.85, 0.30)        # warm gold
+const COLOR_MVP_MICROLINE: Color = Color(0.78, 0.82, 0.88)   # cool gray
+
+func _build_mvp_row(parent: VBoxContainer) -> void:
+	_mvp_row = HBoxContainer.new()
+	_mvp_row.name = "MvpRow"
+	_mvp_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_mvp_row.add_theme_constant_override("separation", 16)
+	_mvp_row.visible = false
+	parent.add_child(_mvp_row)
+
+	# Avatar — TextureRect with fixed 60×60 box. We use KEEP_ASPECT_CENTERED
+	# so non-square unit icons show without stretching, with transparent
+	# bars on the short axis.
+	_mvp_avatar = TextureRect.new()
+	_mvp_avatar.name = "Avatar"
+	_mvp_avatar.custom_minimum_size = MVP_AVATAR_SIZE
+	_mvp_avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_mvp_avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_mvp_row.add_child(_mvp_avatar)
+
+	var text_box := VBoxContainer.new()
+	text_box.name = "MvpText"
+	text_box.add_theme_constant_override("separation", 2)
+	text_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_mvp_row.add_child(text_box)
+
+	# "MVP" tag above name to anchor the row's purpose. Same gold tone as
+	# the unit name but smaller — reads as "MVP: <name>" without needing
+	# a colon character.
+	var tag := Label.new()
+	tag.name = "MvpTag"
+	tag.text = "MVP"
+	tag.add_theme_font_size_override("font_size", MVP_MICROLINE_FONT_SIZE)
+	tag.add_theme_color_override("font_color", COLOR_MVP_NAME)
+	tag.modulate = Color(1, 1, 1, 0.85)
+	text_box.add_child(tag)
+
+	_mvp_name_label = Label.new()
+	_mvp_name_label.name = "MvpName"
+	_mvp_name_label.text = ""
+	_mvp_name_label.add_theme_font_size_override("font_size", MVP_NAME_FONT_SIZE)
+	_mvp_name_label.add_theme_color_override("font_color", COLOR_MVP_NAME)
+	text_box.add_child(_mvp_name_label)
+
+	_mvp_microline_label = Label.new()
+	_mvp_microline_label.name = "MvpMicroline"
+	_mvp_microline_label.text = ""
+	_mvp_microline_label.add_theme_font_size_override("font_size", MVP_MICROLINE_FONT_SIZE)
+	_mvp_microline_label.add_theme_color_override("font_color", COLOR_MVP_MICROLINE)
+	text_box.add_child(_mvp_microline_label)
+
+
+## v0.0.14 T122-C — populate / hide the MVP row from the stats payload.
+## Called from show_result via _populate_stats. Empty input → row hides
+## entirely (no orphan "MVP" tag with blank name showing).
+func _populate_mvp_row(mvp: Dictionary) -> void:
+	if _mvp_row == null:
+		return
+	if mvp.is_empty():
+		_mvp_row.visible = false
+		_mvp_name_label.text = ""
+		_mvp_microline_label.text = ""
+		_mvp_avatar.texture = null
+		return
+
+	var display_name: String = String(mvp.get("display_name", "Unit"))
+	var kills: int = int(mvp.get("kills", 0))
+	var dmg_dealt: int = int(mvp.get("dmg_dealt", 0))
+	var dmg_taken: int = int(mvp.get("dmg_taken", 0))
+	_mvp_name_label.text = display_name
+	_mvp_microline_label.text = BattleMvpScorer.format_mvp_microline(
+		kills, dmg_dealt, dmg_taken
+	)
+	_mvp_avatar.texture = _resolve_mvp_avatar_texture(mvp)
+	_mvp_row.visible = true
+
+
+## Resolve avatar Texture2D for the MVP entry. Path convention matches
+## v0.0.3 sprite sheets: art/units/<race>/<unit_id>_idle_0.png. We pull
+## frame 0 of the idle animation as a static portrait — the alternative
+## (UnitData.icon) is unset on most units and would force a content
+## sweep we're not blocking on for v0.0.14. Returns null if no resource
+## resolves, in which case the avatar slot stays empty (transparent).
+##
+## Race index → folder name comes from GameEnums.Race.keys() to match
+## the convention UnitBase + UnitSpriteLoader use elsewhere in the
+## codebase.
+func _resolve_mvp_avatar_texture(mvp: Dictionary) -> Texture2D:
+	var unit_id: String = String(mvp.get("unit_id", ""))
+	var race_idx: int = int(mvp.get("race", 0))
+	if unit_id == "":
+		return null
+	var race_keys: Array = GameEnums.Race.keys()
+	if race_idx < 0 or race_idx >= race_keys.size():
+		return null
+	var race_str: String = String(race_keys[race_idx]).to_lower()
+	# Try the v0.0.3 idle frame layout first.
+	var path: String = "res://art/units/%s/%s_idle_0.png" % [race_str, unit_id]
+	if ResourceLoader.exists(path):
+		return load(path) as Texture2D
+	# Legacy fallback (some race folders still ship a single _idle.png).
+	var fallback: String = "res://art/units/%s/%s_idle.png" % [race_str, unit_id]
+	if ResourceLoader.exists(fallback):
+		return load(fallback) as Texture2D
+	return null
 
 
 func _make_button(node_name: String, text: String) -> Button:
@@ -280,6 +411,35 @@ func get_displayed_stats() -> Dictionary:
 	return _last_stats.duplicate()
 
 
+## v0.0.14 T122-C — test inspectors for the MVP row.
+##
+## Returns a snapshot of what the MVP row currently displays so tests
+## can assert end-to-end without traversing the scene tree:
+##   {
+##     "visible": bool,
+##     "name": String,
+##     "microline": String,
+##     "has_avatar": bool,
+##   }
+func get_mvp_display() -> Dictionary:
+	var out: Dictionary = {
+		"visible": false,
+		"name": "",
+		"microline": "",
+		"has_avatar": false,
+	}
+	if _mvp_row == null:
+		return out
+	out["visible"] = _mvp_row.visible
+	if _mvp_name_label != null:
+		out["name"] = _mvp_name_label.text
+	if _mvp_microline_label != null:
+		out["microline"] = _mvp_microline_label.text
+	if _mvp_avatar != null:
+		out["has_avatar"] = _mvp_avatar.texture != null
+	return out
+
+
 ## Returns the rendered "label : value" pairs from the grid as a
 ## Dictionary, e.g. {"Duration": "27s", "Kills": "4", ...}. Tests
 ## use this to assert formatting.
@@ -339,6 +499,13 @@ func _populate_stats(stats: Dictionary) -> void:
 	_add_stat_row("Kills", _format_kills_dual(stats))
 	_add_stat_row("Damage Dealt", _format_damage_dealt_dual(stats))
 	_add_stat_row("Damage Taken", _format_damage_taken_dual(stats))
+
+	# v0.0.14 T122-C — MVP badge below the grid. Hidden if no candidate.
+	var mvp_in: Dictionary = {}
+	var raw_mvp: Variant = stats.get("mvp", null)
+	if raw_mvp is Dictionary:
+		mvp_in = raw_mvp as Dictionary
+	_populate_mvp_row(mvp_in)
 
 
 func _add_stat_row(label_text: String, value_text: String) -> void:

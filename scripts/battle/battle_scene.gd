@@ -186,6 +186,17 @@ var _friendly_deaths: int = 0         # Friendlies killed
 # so the final duration reading on the HUD matches the result panel.
 var _elapsed_battle_s: float = 0.0
 
+# v0.0.14 T122-C — per-unit stats accumulator for the MVP picker.
+# Keyed by str(unit.get_instance_id()) so the same unit_id ("h2_silver_knight")
+# spawned twice doesn't collide. Each entry is a Dictionary matching the
+# shape BattleMvpScorer.pick_mvp expects:
+#   { instance_id, unit_id, display_name, race, faction,
+#     kills, dmg_dealt, dmg_taken, alive }
+# The MVP row uses these to render the badge; the regular faction-wide
+# accumulators (_friendly_kills etc.) stay as the source for the dual-
+# value stats grid because they're cheaper and history-stable.
+var _per_unit_stats: Dictionary = {}
+
 # ─── Pathfinding Context (T100.6 / T100.7) ──────────────────────────────────
 # Public properties — UnitBase reads these via Object.get() once context is
 # registered (group "battle_scene"). Default: 30×30 grass map with origin
@@ -489,6 +500,12 @@ func _start_battle() -> void:
 	# v0.0.11 T120-B — reset battle-time accumulator so a Restart from
 	# the result panel doesn't carry over the prior fight's timer.
 	_elapsed_battle_s = 0.0
+	# v0.0.14 T122-C — fresh per-unit stats; populated below right after
+	# each successful spawn so MVP scoring sees every unit even if no
+	# damage events ever fire (defensive — empty dict still produces a
+	# valid empty MVP, but having the entries lets the result panel
+	# show "K 0 · D 0 · T 0" gracefully if needed for debug).
+	_per_unit_stats = {}
 
 	# Spawn friendlies.
 	for entry in friendly_squad:
@@ -499,6 +516,7 @@ func _start_battle() -> void:
 		)
 		if unit != null:
 			_friendly_units.append(unit)
+			_init_per_unit_stats(unit, GameEnums.Faction.FRIENDLY)
 
 	# Spawn enemies.
 	for entry in enemy_squad:
@@ -509,6 +527,7 @@ func _start_battle() -> void:
 		)
 		if unit != null:
 			_enemy_units.append(unit)
+			_init_per_unit_stats(unit, GameEnums.Faction.ENEMY)
 
 	# After all units exist, assign initial targets.
 	_assign_initial_targets()
@@ -776,7 +795,7 @@ func _pick_nearest_target(unit: UnitBase, candidates: Array[UnitBase]) -> void:
 
 # ─── Death Handling ──────────────────────────────────────────────────────────
 
-func _on_unit_died(unit: Node, _killer: Node) -> void:
+func _on_unit_died(unit: Node, killer: Node) -> void:
 	if not _battle_active:
 		return
 	if unit not in _friendly_units and unit not in _enemy_units:
@@ -791,6 +810,25 @@ func _on_unit_died(unit: Node, _killer: Node) -> void:
 		_friendly_kills += 1
 	elif unit in _friendly_units:
 		_friendly_deaths += 1
+
+	# v0.0.14 T122-C — credit the killer in per-unit stats. The killer
+	# arg can be null (status-effect kill, OOB death, etc.) — skip in
+	# that case; credit goes to no one (the global _friendly_kills
+	# counter still ticks). It can also be a non-unit (siege, dot
+	# source) but BattleMvpScorer only ever filters by faction so
+	# stray entries are harmless; we still gate to known units to
+	# avoid polluting the dict.
+	if killer != null and is_instance_valid(killer):
+		var killer_key: String = str(killer.get_instance_id())
+		if _per_unit_stats.has(killer_key):
+			_per_unit_stats[killer_key]["kills"] = int(
+				_per_unit_stats[killer_key].get("kills", 0)
+			) + 1
+	# Mark victim dead in per-unit stats so the alive-tank bonus
+	# correctly fails to apply to corpses.
+	var victim_key: String = str(unit.get_instance_id())
+	if _per_unit_stats.has(victim_key):
+		_per_unit_stats[victim_key]["alive"] = false
 
 	print("[BattleScene] Unit died: %s" % unit)
 	_update_hud()
@@ -808,7 +846,12 @@ func _on_unit_died(unit: Node, _killer: Node) -> void:
 # v0.0.9 T122 — accumulate damage by faction direction. Only counts
 # damage events while the battle is active so post-battle cleanup
 # corpse fades / final hits don't pollute the figures.
-func _on_unit_damaged(unit: Node, amount: int, _source: Node) -> void:
+#
+# v0.0.14 T122-C — also credit the source's per-unit dmg_dealt and the
+# victim's per-unit dmg_taken. Keep the global accumulators (used by
+# the dual-stat grid) intact in parallel so the v0.0.12 panel layout
+# doesn't see any data drift.
+func _on_unit_damaged(unit: Node, amount: int, source: Node) -> void:
 	if not _battle_active:
 		return
 	if amount <= 0:
@@ -817,6 +860,55 @@ func _on_unit_damaged(unit: Node, amount: int, _source: Node) -> void:
 		_dmg_dealt_to_enemy += amount
 	elif unit in _friendly_units:
 		_dmg_taken_by_friendly += amount
+
+	# Per-unit dmg_taken for the victim (who we KNOW is one of our units
+	# from the array-membership check above; if not, fall through silently).
+	var victim_key: String = str(unit.get_instance_id())
+	if _per_unit_stats.has(victim_key):
+		_per_unit_stats[victim_key]["dmg_taken"] = int(
+			_per_unit_stats[victim_key].get("dmg_taken", 0)
+		) + amount
+	# Per-unit dmg_dealt for the source — guard for null/freed
+	# (long-range projectile + source died first, e.g.).
+	if source != null and is_instance_valid(source):
+		var source_key: String = str(source.get_instance_id())
+		if _per_unit_stats.has(source_key):
+			_per_unit_stats[source_key]["dmg_dealt"] = int(
+				_per_unit_stats[source_key].get("dmg_dealt", 0)
+			) + amount
+
+
+## v0.0.14 T122-C — initialise a fresh per-unit stats entry. Called
+## right after a successful spawn so the MVP picker sees every unit
+## even if no damage events fire for them.
+##
+## We snapshot identity (unit_id, display_name, race) up-front rather
+## than reading the unit live at end-of-battle because the unit may be
+## queue_free'd by then (4-stage corpse fade); display_name in
+## particular comes from data resource which can outlive the unit.
+func _init_per_unit_stats(unit: UnitBase, faction: GameEnums.Faction) -> void:
+	if unit == null or not is_instance_valid(unit):
+		return
+	var key: String = str(unit.get_instance_id())
+	var data := unit.data
+	var unit_id: String = ""
+	var display_name: String = "Unit"
+	var race_idx: int = 0
+	if data != null:
+		unit_id = String(data.unit_id)
+		display_name = data.display_name if data.display_name != "" else unit_id
+		race_idx = int(data.race)
+	_per_unit_stats[key] = {
+		"instance_id": key,
+		"unit_id": unit_id,
+		"display_name": display_name,
+		"race": race_idx,
+		"faction": int(faction),
+		"kills": 0,
+		"dmg_dealt": 0,
+		"dmg_taken": 0,
+		"alive": true,
+	}
 
 
 func _count_alive(units: Array[UnitBase]) -> int:
@@ -846,6 +938,22 @@ func _finish_battle(result: String) -> void:
 	# pause would show "00:30" on the HUD but report 40 000 ms in the
 	# result panel.
 	var duration_ms: int = max(0, int(round(_elapsed_battle_s * 1000.0)))
+	# v0.0.14 T122-C — sync per-unit alive flags from authoritative
+	# unit refs before scoring. Death events update the flag eagerly,
+	# but a unit that's still alive at end-of-battle never had its
+	# entry touched by _on_unit_died, so the flag is stale-true. Walk
+	# the friendly list and clear alive on any unit that's been
+	# queue_free'd or self-reports !is_alive(). Enemy entries don't
+	# need this sync because the MVP picker only considers friendlies.
+	for u in _friendly_units:
+		var key: String = str(u.get_instance_id()) if (u != null and is_instance_valid(u)) else ""
+		if key != "" and _per_unit_stats.has(key):
+			_per_unit_stats[key]["alive"] = is_instance_valid(u) and u.is_alive()
+	# Pick the friendly MVP. Empty dict if nobody contributed
+	# (BattleResultPanel hides the MVP row in that case).
+	var mvp: Dictionary = BattleMvpScorer.pick_mvp(
+		_per_unit_stats, GameEnums.Faction.FRIENDLY
+	)
 	var stats := {
 		"battle_id": _battle_id,
 		"friendly_alive": _count_alive(_friendly_units),
@@ -857,6 +965,7 @@ func _finish_battle(result: String) -> void:
 		"dmg_dealt_to_enemy": _dmg_dealt_to_enemy,
 		"dmg_taken_by_friendly": _dmg_taken_by_friendly,
 		"duration_ms": duration_ms,
+		"mvp": mvp,
 	}
 	EventBus.battle_ended.emit(_battle_id, result, stats)
 
