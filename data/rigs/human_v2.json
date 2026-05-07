@@ -7,30 +7,30 @@
 
 
   "bones": {
-    "torso_upper": {"parent": null,           "z":  0,
-                    "doc": "Root bone. Animations rotate / translate this to drive the whole body."},
-    "head":        {"parent": "torso_upper",  "z":  2,
-                    "doc": "Head + helmet. pivot at neck (top of torso connection)."},
-    "pelvis":      {"parent": "torso_upper",  "z":  0,
-                    "doc": "Waist sash + belt strip between torso and legs. Hosts the leg bones."},
-    "arm_l_upper": {"parent": "torso_upper",  "z":  1,
-                    "doc": "Character-LEFT upper arm. In screen-space (assuming character faces lower-right), this bone shows on screen-RIGHT."},
-    "arm_l_fore":  {"parent": "arm_l_upper",  "z":  1,
-                    "doc": "Character-LEFT forearm + hand. Rotates around elbow."},
-    "arm_r_upper": {"parent": "torso_upper",  "z": -1,
-                    "doc": "Character-RIGHT upper arm. Holds the weapon. Visible nearer to viewer in 45-degree top-down."},
-    "arm_r_fore":  {"parent": "arm_r_upper",  "z": -1,
-                    "doc": "Character-RIGHT forearm + hand. Drives sword swings."},
+    "torso_upper": {"parent": null,           "z":  4,
+                    "doc": "Root bone. z=4 so the chest plate sits in front of the far-side limbs (z=1) but behind the near-side limbs (z=6) and the weapon (z=8). Animations rotate / translate this to drive the whole body."},
+    "head":        {"parent": "torso_upper",  "z":  7,
+                    "doc": "Head + helmet. Drawn near the very front so it doesn't get clipped by raised arms."},
+    "pelvis":      {"parent": "torso_upper",  "z":  3,
+                    "doc": "Waist sash + belt strip between torso and legs. Hosts the leg bones. Sits just in front of far-side legs (z=1/2)."},
+    "arm_l_upper": {"parent": "torso_upper",  "z":  2,
+                    "doc": "Character-LEFT (far-side, screen-RIGHT) upper arm. Lower z so it draws BEHIND the torso plate."},
+    "arm_l_fore":  {"parent": "arm_l_upper",  "z":  2,
+                    "doc": "Character-LEFT (far-side) forearm + hand."},
+    "arm_r_upper": {"parent": "torso_upper",  "z":  6,
+                    "doc": "Character-RIGHT (near-side, screen-LEFT) upper arm. Higher z so it draws in front of the chest plate (it's the arm holding the weapon)."},
+    "arm_r_fore":  {"parent": "arm_r_upper",  "z":  6,
+                    "doc": "Character-RIGHT (near-side) forearm + hand. Drives sword swings."},
     "leg_l_upper": {"parent": "pelvis",       "z":  1,
-                    "doc": "Character-LEFT thigh. Far-side leg in 45-degree view."},
-    "leg_l_lower": {"parent": "leg_l_upper",  "z":  1,
-                    "doc": "Character-LEFT shin + boot. Bends at knee in walk cycle."},
-    "leg_r_upper": {"parent": "pelvis",       "z": -1,
-                    "doc": "Character-RIGHT thigh. Near-side leg."},
-    "leg_r_lower": {"parent": "leg_r_upper",  "z": -1,
-                    "doc": "Character-RIGHT shin + boot."},
-    "weapon":      {"parent": "arm_r_fore",   "z":  3,
-                    "doc": "Weapon (typically a sword). Pivot is at the grip so the hand-end stays anchored to the forearm joint while the blade swings. z=3 keeps the blade in front of the entire body — without it the sword renders behind the torso (which is wrong for a held weapon, even in a 2.5D top-down view)."}
+                    "doc": "Character-LEFT (far-side) thigh. Lowest z so the near-side leg always draws in front in the 45-degree top-down view."},
+    "leg_l_lower": {"parent": "leg_l_upper",  "z":  2,
+                    "doc": "Character-LEFT (far-side) shin + boot. Slightly higher than the thigh because shin sprite includes the boot which can extend forward."},
+    "leg_r_upper": {"parent": "pelvis",       "z":  5,
+                    "doc": "Character-RIGHT (near-side) thigh. Drawn in front of the pelvis sash and the far-side leg."},
+    "leg_r_lower": {"parent": "leg_r_upper",  "z":  5,
+                    "doc": "Character-RIGHT (near-side) shin + boot."},
+    "weapon":      {"parent": "arm_r_fore",   "z":  8,
+                    "doc": "Weapon (typically a sword). Pivot is at the grip so the hand-end stays anchored to the forearm joint while the blade swings. z=8 keeps the blade in front of the entire body — without it the sword renders behind the torso (which is wrong for a held weapon, even in a 2.5D top-down view)."}
   },
 
   "animations": {
@@ -82,6 +82,101 @@
         "arm_l_upper.rotation": [[0.0, 0.0], [1.0, -30.0]],
         "arm_r_upper.rotation": [[0.0, 0.0], [1.0,  30.0]],
         "weapon.rotation":      [[0.0, 0.0], [0.3, -90.0], [1.0,-180.0]]
+      }
+    }
+  },
+
+  "unit_overrides_doc": "Each humanoid unit gets a signature attack motion that visually identifies its role: melee swing, bow draw + release, healer staff raise, magic cast, heavy windup, etc. Only animations listed here are overridden — idle/walk/death continue to fall back to the shared `animations` block above. Adding a unit: copy one of the entries, tweak the timing and bone rotations to match the unit's combat fantasy in docs/03-units-races/units-art-spec.md §1.",
+
+  "unit_overrides": {
+    "h1_squire": {
+      "attack": {
+        "duration": 0.6, "loop": false, "fps_hint": 6,
+        "doc": "Standard one-handed sword horizontal swing. Right shoulder coils -90 then releases to -30, forearm whips for impact, blade follows. Same as the legacy default — kept here so future spec edits can specialise H1 without changing the global default.",
+        "tracks": {
+          "torso_upper.rotation": [[0.0,  0.0], [0.2,  -8.0], [0.35, 12.0], [0.6, 0.0]],
+          "torso_upper.x_offset": [[0.0,  0.0], [0.2,  -3.0], [0.35,  5.0], [0.6, 0.0]],
+          "arm_r_upper.rotation": [[0.0,  0.0], [0.2, -90.0], [0.35,-30.0], [0.6, 0.0]],
+          "arm_r_fore.rotation":  [[0.0,  0.0], [0.2, -60.0], [0.35, 20.0], [0.6, 0.0]],
+          "weapon.rotation":      [[0.0,  0.0], [0.2, -30.0], [0.35, 30.0], [0.6, 0.0]]
+        }
+      }
+    },
+
+    "h2_longbow": {
+      "attack": {
+        "duration": 0.8, "loop": false, "fps_hint": 6,
+        "doc": "Bow draw + release. Both arms participate: left arm holds the bow forward (long static -50 deg), right arm pulls the string back (arm_r_upper coils 0 -> -45, arm_r_fore swings 0 -> +60 simulating the elbow pulling backward). At t=0.5 the string is released: arm_r snaps forward (+0) and the bow itself recoils briefly (weapon rotation +5 jitter then 0). Torso twists slightly left for archer's stance. NOTE: weapon bone is the bow itself, parented to arm_r_fore — when arm_r animates, bow follows. Final 0.8 -> rest.",
+        "tracks": {
+          "torso_upper.rotation": [[0.0,  0.0], [0.3,  -5.0], [0.55, -3.0], [0.8, 0.0]],
+          "arm_l_upper.rotation": [[0.0,  0.0], [0.2, -50.0], [0.55,-50.0], [0.8, 0.0]],
+          "arm_l_fore.rotation":  [[0.0,  0.0], [0.2,  10.0], [0.55, 10.0], [0.8, 0.0]],
+          "arm_r_upper.rotation": [[0.0,  0.0], [0.3, -45.0], [0.5, -45.0], [0.55, -10.0], [0.8, 0.0]],
+          "arm_r_fore.rotation":  [[0.0,  0.0], [0.3,  60.0], [0.5,  60.0], [0.55,  20.0], [0.8, 0.0]],
+          "weapon.rotation":      [[0.0,  0.0], [0.5,   0.0], [0.55,  10.0], [0.65, -5.0], [0.8, 0.0]]
+        }
+      }
+    },
+
+    "h3_field_priest": {
+      "attack": {
+        "duration": 0.9, "loop": false, "fps_hint": 4,
+        "doc": "Healing cast: lift the staff overhead (arm_r_upper -130 deg) so the crystal points to the heavens, while the left hand stretches forward toward the ally being healed (arm_l_upper -60, arm_l_fore +30). Brief peak hold at 0.45-0.6s mimics 'prayer beat'. Slight torso lift (y_offset -2) to feel weightless. Weapon stays straight along the forearm — no swing, the crystal does the visual work in VFX layer (TODO).",
+        "tracks": {
+          "torso_upper.y_offset": [[0.0,  0.0], [0.45, -2.0], [0.9,  0.0]],
+          "arm_r_upper.rotation": [[0.0,  0.0], [0.45,-130.0], [0.6,-130.0], [0.9, 0.0]],
+          "arm_r_fore.rotation":  [[0.0,  0.0], [0.45,  20.0], [0.6,  20.0], [0.9, 0.0]],
+          "arm_l_upper.rotation": [[0.0,  0.0], [0.45, -60.0], [0.6, -60.0], [0.9, 0.0]],
+          "arm_l_fore.rotation":  [[0.0,  0.0], [0.45,  30.0], [0.6,  30.0], [0.9, 0.0]],
+          "head.rotation":        [[0.0,  0.0], [0.45,  -8.0], [0.9,  0.0]]
+        }
+      }
+    },
+
+    "h4_sorceress": {
+      "attack": {
+        "duration": 0.7, "loop": false, "fps_hint": 6,
+        "doc": "Frost bolt cast: right arm thrusts the staff forward (arm_r_upper -60, arm_r_fore +20, weapon -45 so crystal aims at target). Left hand performs the spell gesture forward (arm_l_upper -55, arm_l_fore +50). Brief hold at 0.4 = 'release moment', then snap back. Torso leans 5 deg into the cast.",
+        "tracks": {
+          "torso_upper.rotation": [[0.0,  0.0], [0.3,  -5.0], [0.55,  -5.0], [0.7, 0.0]],
+          "arm_r_upper.rotation": [[0.0,  0.0], [0.3, -60.0], [0.55, -60.0], [0.7, 0.0]],
+          "arm_r_fore.rotation":  [[0.0,  0.0], [0.3,  20.0], [0.55,  20.0], [0.7, 0.0]],
+          "arm_l_upper.rotation": [[0.0,  0.0], [0.3, -55.0], [0.55, -55.0], [0.7, 0.0]],
+          "arm_l_fore.rotation":  [[0.0,  0.0], [0.3,  50.0], [0.4,   65.0], [0.55, 50.0], [0.7, 0.0]],
+          "weapon.rotation":      [[0.0,  0.0], [0.3, -45.0], [0.55, -45.0], [0.7, 0.0]]
+        }
+      }
+    },
+
+    "h5_silver_knight": {
+      "attack": {
+        "duration": 0.8, "loop": false, "fps_hint": 6,
+        "doc": "Heavy two-handed overhead chop. Phase 1 (windup, 0->0.35s): both arms swing high; arm_r_upper coils to -150 so the sword points up-and-back, arm_r_fore folds to -50, blade follows to -60. Phase 2 (peak hold, 0.35-0.45s): brief pause to convey weight (signature for elite knight). Phase 3 (descent, 0.45-0.6s): arms snap forward and down, arm_r_upper +0, arm_r_fore +25, weapon swings to +50. Phase 4 (recover, 0.6-0.8s): back to rest. Torso tilts -10 windup, +15 follow-through.",
+        "tracks": {
+          "torso_upper.rotation": [[0.0,  0.0], [0.35, -10.0], [0.5,  15.0], [0.8, 0.0]],
+          "torso_upper.y_offset": [[0.0,  0.0], [0.35,  -3.0], [0.55,  4.0], [0.8, 0.0]],
+          "arm_r_upper.rotation": [[0.0,  0.0], [0.35,-150.0], [0.45,-150.0], [0.55,-20.0], [0.8, 0.0]],
+          "arm_r_fore.rotation":  [[0.0,  0.0], [0.35, -50.0], [0.45, -50.0], [0.55, 25.0], [0.8, 0.0]],
+          "arm_l_upper.rotation": [[0.0,  0.0], [0.35, -100.0], [0.45,-100.0], [0.55,-15.0], [0.8, 0.0]],
+          "arm_l_fore.rotation":  [[0.0,  0.0], [0.35, -40.0], [0.45, -40.0], [0.55, 20.0], [0.8, 0.0]],
+          "weapon.rotation":      [[0.0,  0.0], [0.35, -60.0], [0.55,  50.0], [0.8, 0.0]]
+        }
+      }
+    },
+
+    "h8_crusader_captain": {
+      "attack": {
+        "duration": 1.0, "loop": false, "fps_hint": 6,
+        "doc": "Two-handed greatsword diagonal chop. Slower and bigger than H1/H5: 0.4s windup to right shoulder (torso -15, arm_r_upper -120, weapon -45), held briefly, then 0.55s impact (torso +20, arm_r_upper -10, arm_r_fore +40, weapon +90 — full diagonal), brief follow-through, 1.0s rest. Both arms stay engaged because the great-sword is two-handed.",
+        "tracks": {
+          "torso_upper.rotation": [[0.0,  0.0], [0.4, -15.0], [0.55, 20.0], [0.7, 10.0], [1.0, 0.0]],
+          "torso_upper.x_offset": [[0.0,  0.0], [0.4,  -4.0], [0.55,  6.0], [1.0, 0.0]],
+          "arm_r_upper.rotation": [[0.0,  0.0], [0.4,-120.0], [0.55,-10.0], [0.7,-15.0], [1.0, 0.0]],
+          "arm_r_fore.rotation":  [[0.0,  0.0], [0.4, -45.0], [0.55, 40.0], [0.7, 20.0], [1.0, 0.0]],
+          "arm_l_upper.rotation": [[0.0,  0.0], [0.4, -90.0], [0.55,-10.0], [0.7,-15.0], [1.0, 0.0]],
+          "arm_l_fore.rotation":  [[0.0,  0.0], [0.4, -30.0], [0.55, 30.0], [0.7, 15.0], [1.0, 0.0]],
+          "weapon.rotation":      [[0.0,  0.0], [0.4, -45.0], [0.55, 90.0], [0.7, 60.0], [1.0, 0.0]]
+        }
       }
     }
   }

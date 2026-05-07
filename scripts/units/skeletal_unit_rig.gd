@@ -152,8 +152,27 @@ func load_rig(path: String) -> void:
 	if rig_dict.is_empty():
 		return
 	_rig_data = rig_dict
-	_animations = _rig_data.get("animations", {})
+	# Start from the base animation set (idle / walk / death — and
+	# attack as a generic placeholder).
+	_animations = (_rig_data.get("animations", {}) as Dictionary).duplicate(true)
 	_bone_defs = _rig_data.get("bones", {})
+
+	# Per-unit animation overrides: rig.json may declare
+	#   "unit_overrides": { "h2_longbow": { "attack": {...} }, ... }
+	# Apply the matching block (if any) on top of the base animations
+	# so each unit gets its signature action while reusing the rest of
+	# the base set. Why per-unit and not per-anim-id? Because the v0.0.6
+	# spec §1 mandates each unit has visually-distinct attack/skill
+	# motions; sharing a single 'attack' across 6 units defeats the
+	# whole purpose of skeletal animation. Overrides are merged only
+	# at the top-level animation block (we do NOT deep-merge tracks),
+	# so an override REPLACES the entire animation — simpler to author
+	# and reason about than partial merges.
+	if unit_id != "":
+		var overrides: Dictionary = _rig_data.get("unit_overrides", {})
+		var my_overrides: Dictionary = overrides.get(unit_id, {})
+		for anim_name in my_overrides.keys():
+			_animations[anim_name] = my_overrides[anim_name]
 
 	# 2. Load atlas.json + atlas image.
 	if race == "" or unit_id == "":
