@@ -88,7 +88,7 @@
 - v0.0.16（commit `130dd62`）：T122-F 失败仗 MVP 配色变体（BattleResultPanel outcome-aware 分支：胜利保持 v0.0.15；失败走 2 阶段无闪光 + 银蓝色 font_color override + 0.40s 缓淡入 + TRANS_QUAD + capture_defeat_panel.gd 独立验收脚本 + 6 新单测）
 - v0.0.17（commit `9d92d07`）：T120-F 战时浮动伤害数字（FloatingDamageLabel Node2D + 三档分级配色 + 描边 + 双轨 Tween 自释放 + BattleScene hook + milestone_capture midfight frames + 13 新单测）
 - v0.0.18（commit `7c0d634`）：T120-G 浮字水平错位（compute_spawn_jitter 静态 helper + 可选 RNG 参数为未来录像系统留接口 + 水平 ±15px / 垂直 0..-10px negative-only + 6 新单测）
-- v0.0.19（commit 待 backfill）：T120-H 浮字飘升曲线（compute_sway_offset 静态 sin helper + `_process` 驱动 X 摆动 + 振幅 3px / 周期 0.4s / 每浮字独立随机 phase + 6 新单测）
+- v0.0.19（commit `883b848`）：T120-H 浮字飘升曲线（compute_sway_offset 静态 sin helper + `_process` 驱动 X 摆动 + 振幅 3px / 周期 0.4s / 每浮字独立随机 phase + 6 新单测）
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 
