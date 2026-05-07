@@ -11,6 +11,185 @@
 
 ---
 
+## v0.0.20 — 战斗 SFX 路由接线（T133）
+
+**交付日期**：2026-05-07
+**对应里程碑**：M1 T133（战斗音效 hook，新引入任务编号）
+**Git HEAD**：待 backfill
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：把 EventBus 战斗信号接到 AudioManager.play_sfx，让游戏第一次"会响"——一旦 audio/sfx/ 资源到位立刻全功能上线，不到位也安全 silent-fail。** v0.0.0 已有 AudioManager autoload（2 BGM player + 16 SFX pool）但**从来没被调过** —— 整个游戏自始至终静音。本版加 BattleSfxRouter（纯路由）+ BattleSfxConductor（订阅 EventBus + 节流 + 推 AudioManager）双层架构，把 unit_damaged / unit_died / battle_ended / battle_paused / battle_resumed / battle_speed_changed 6 个信号接到 9 个预定义 SFX 路径。
+
+由于 audio/sfx/ 资源由另一会话独立生产（多会话约束），本版**不依赖任何 SFX 文件存在** —— AudioManager.play_sfx 在 `ResourceLoader.exists(path)==false` 时 silent fail（audio_manager.gd 第 120-122 行）。本版 ship 后游戏仍然静音，但**接线全部到位**，下一会话 ship audio/sfx/*.wav 时立刻有声。
+
+#### 视觉对比
+
+```
+v0.0.19 之前                    v0.0.20
+───────────────────────         ──────────────────────────────────────
+EventBus.unit_damaged            EventBus.unit_damaged
+        ↓                                ↓
+   ┌────┴────┐                   ┌──────┴──────┐
+   │ HUD     │                   │ HUD         │
+   │ Visual  │                   │ Visual      │
+   │ FX      │                   │ FX          │
+   └─────────┘                   ├─────────────┤
+                                 │ SFX router  │ ← 新增
+                                 │ + throttle  │
+                                 │ + AudioMgr  │
+                                 └─────────────┘
+   (silent game)                  (audio plumbing complete,
+                                   waiting for SFX files)
+```
+
+#### 模块 A — `BattleSfxRouter`（policy 层）
+
+`scripts/audio/battle_sfx_router.gd`（新建，~210 行含详细注释）。RefCounted + 全 static 方法 + `class_name`，沿用 v0.0.11 BattleHudTopBar / v0.0.14 BattleMvpScorer 的纯函数 helper 模式：
+
+| 静态方法 | 输入 | 输出 |
+|---|---|---|
+| `route_unit_damaged(amount)` | int | `SFX_HIT_LIGHT` / `_MEDIUM` / `_HEAVY` 或 `""` |
+| `route_unit_died()` | (无) | `SFX_UNIT_DEATH` |
+| `route_battle_ended(victor)` | "victory" / "defeat" / 其他 | 对应 SFX 或 `""` |
+| `route_battle_paused()` | (无) | `SFX_UI_PAUSE` |
+| `route_battle_resumed()` | (无) | `SFX_UI_RESUME` |
+| `route_battle_speed_changed()` | (无) | `SFX_UI_SPEED_CHANGE` |
+| `should_play(path, history, now_s)` | 节流策略 | bool |
+
+9 个 SFX 路径作为 const 暴露：
+- `SFX_HIT_LIGHT/MEDIUM/HEAVY`：分别对应 ≤29 / 30-79 / ≥80 伤害（与 FloatingDamageLabel tier 阈值同步，由 const lock 测试断言）
+- `SFX_UNIT_DEATH`：所有死亡共享一个声音（M2/M3 可拆 friendly/enemy）
+- `SFX_BATTLE_VICTORY/DEFEAT`：胜负独立
+- `SFX_UI_PAUSE/RESUME/SPEED_CHANGE`：UI 三连击
+
+**返回字符串而非 preload 流的关键决策**：SFX 文件由另一会话生产，时机不可控。string-based routing 让本版**先 ship + 等文件**，AudioManager silent-fail 处理"路径有但文件没"的中间态，零代码改动等文件 ship 后自动有声。
+
+#### 模块 B — `BattleSfxConductor`（mechanism 层）
+
+`scripts/audio/battle_sfx_conductor.gd`（新建，~190 行）。Node + class_name，挂在 BattleScene 子树。
+
+工作流：
+```
+EventBus 信号
+    ↓ (signal callback)
+_on_unit_damaged / _on_unit_died / _on_battle_ended / ...
+    ↓ (调 Router 静态方法)
+_route_and_play(path)
+    ↓ (节流检查)
+should_play(path, _last_play_times, now)?
+    ↓ yes
+_last_play_times[path] = now
+AudioManager.play_sfx(path)
+```
+
+**生命周期**：`_ready` 订阅 EventBus 6 信号，`_exit_tree` 清理（防 autoload 信号泄漏到 menu 场景，沿用 v0.0.13 SpeedLabel 同款模式）。
+
+**节流**：50ms 同 path 最少间隔。8v8 mid-fight 可能 20+ 次/秒 unit_damaged，全播是cymbal crash；50ms 节流后约每秒 20 → 6 次响声，soundscape 仍读得出。每个 path **独立节流 bucket**（light hit 不阻碍 heavy hit）。
+
+**测试 inspector**：`get_inspector()` 返回 `{last_routed_path, last_played_path, play_count, last_play_times}` 4 字段；`test_dispatch_*()` 系列方法绕开 EventBus emit 直接驱动 routing 路径，让单测不依赖 SceneTree process tick。
+
+#### 模块 C — `BattleScene` 集成
+
+`scripts/battle/battle_scene.gd`：
+
+1. 加 `_sfx_conductor: BattleSfxConductor` 字段
+2. `_ready` 中 `_setup_battle_sfx_conductor()` —— 紧跟 v0.0.8 unit_selector / v0.0.9 result_panel / v0.0.13 speed_label 的同款 setup 链
+3. Setup 方法仅 4 行：`new() + name + add_child`，路径自动通过 SceneTree 父子关系自管 lifecycle
+
+#### 模块 D — `tools/visual_qa/verify_sfx_routing.gd` 集成验证脚本
+
+新建独立验证脚本，直接 spawn BattleScene + 4× speed 跑到结束，读 `BattleSfxConductor.get_inspector()` dump SFX 触发频率。一次 standard_5v5 victory run 输出：
+
+```
+[VERIFY] Conductor saw events, total plays = 36
+  sfx_battle_victory.wav        @ 3.164s
+  sfx_combat_hit_light.wav      @ 3.158s
+  sfx_combat_hit_medium.wav     @ 3.157s
+  sfx_combat_unit_death.wav     @ 3.164s
+  sfx_ui_speed_change.wav       @ 0.463s
+
+Coverage:
+  [X] SFX_HIT_LIGHT
+  [X] SFX_HIT_MEDIUM
+  [ ] SFX_HIT_HEAVY      ← 标准 5v5 没有 80+ 伤害事件
+  [X] SFX_UNIT_DEATH
+  [X] SFX_BATTLE_VICTORY
+  [ ] SFX_BATTLE_DEFEAT  ← 这是胜利仗
+  [ ] SFX_UI_PAUSE       ← 没暂停
+  [ ] SFX_UI_RESUME
+  [X] SFX_UI_SPEED_CHANGE
+```
+
+5/9 SFX 在标准胜利仗里被触发；剩 4 个在失败 / 暂停 / 高伤场景才会出现 —— 集成正确。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+#### 代码 / 测试
+
+| 文件 | 类型 | 说明 |
+|---|---|---|
+| `scripts/audio/battle_sfx_router.gd` | **新建** | RefCounted + 7 static 方法 + 9 SFX path const + 节流 helper。~210 行含详细 doc |
+| `scripts/audio/battle_sfx_conductor.gd` | **新建** | Node + class_name + EventBus 6 信号订阅 + `_exit_tree` 清理 + 测试 inspector。~190 行 |
+| `scripts/battle/battle_scene.gd` | 改动 | +`_sfx_conductor` 字段 + `_setup_battle_sfx_conductor()` 4 行 setup + 在 `_ready` 调用一次 |
+| `tools/visual_qa/verify_sfx_routing.gd` | **新建** | 独立 SceneTree 脚本：spawn battle + 4× speed + 等 victory/defeat + dump conductor inspector。~80 行 |
+| `tests/unit/test_battle_sfx_router.gd` | **新建** | 21 case：tier 边界（light/medium/heavy）+ unit_died/paused/resumed/speed 直答 + battle_ended 三分支（victory/defeat/unknown）+ should_play 5 case 节流 + 3 个 const lock |
+| `tests/unit/test_battle_sfx_conductor.gd` | **新建** | 10 case：构造初值 + 4 个 dispatch 路径 + 2 个 empty-path 跳过 + 3 个节流集成 |
+
+测试总数：**489 → 520**（+31）3 轮稳定全过。Asserts +88 至 3369。
+
+#### 验收资源
+
+不需要 milestone capture（无视觉变化）；`tools/visual_qa/verify_sfx_routing.gd` 的 stdout dump 即是验收证据。一次 standard_5v5 victory run 触发 36 次 play_sfx 跨 5 个 SFX path，证明 EventBus → Router → Conductor → AudioManager 全链路工作。
+
+#### 文档
+
+- `RELEASE_NOTES.md`：本章节
+- `docs/10-development-plan/task-backlog.md`：T133 入表（M1.4 段新增任务）
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+主菜单 → 任一战 → 战斗 / 暂停 / 速度切换 / 战斗结束：
+
+- **理论上**：每个战斗事件应播对应 SFX（hit / death / victory / defeat / pause / resume / speed change）
+- **实际上**：AudioManager silent-fail 因 audio/sfx/*.wav 文件由另一会话生产中，本版 ship 时尚未到位 → 游戏仍然静音
+- **验证手段**：`godot --headless --path . --script tools/visual_qa/verify_sfx_routing.gd` 运行集成验证，看 stdout 列出的 SFX 路径触发记录证明 wiring 正确
+
+操作差异 vs. v0.0.19：玩家**听不到**任何变化；从代码视角 AudioManager.play_sfx 每秒被调 2-6 次（节流后）。
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+| 占位 | 现状 | 计划替换 |
+|---|---|---|
+| audio/sfx/*.wav 文件不存在 | AudioManager silent-fail | 另一会话 ship 后自动有声，无代码改动 |
+| 9 个 SFX path 写死 | const 锁 | M3 主题/本地化系统时按 race / scenario 切换不同音色（人族战鼓 vs 兽族战吼） |
+| unit_died 一个统一声音 | 不分阵营 | M2/M3：友军死亡=低沉 "ouch"，敌方死亡=高亢 "splat" |
+| speed_change 一个统一声音 | 不分 0.5×/1×/2×/4× | 极致：4× 用更尖锐的 click 强化"飙速"心理暗示 |
+| 节流写死 50ms | const 锁 | M3 配置面板可调（玩家"音效频率"偏好） |
+| 失败仗只有 SFX_BATTLE_DEFEAT | 无 ambient transition | 未来可加"BGM 切到悲怆变体"（需要 BGM crossfade，AudioManager 已支持） |
+| AudioManager.play_sfx 没传 volume / pitch | 默认 0db / 1.0 | M3 玩家偏好 + tier-specific 音量（heavy hit louder than light） |
+
+---
+
+### 5. 下一个版本计划做什么？
+
+候选（按优先级）：
+
+- **T133-B**：unit_died SFX 按阵营分支（友军 / 敌方分开声音）—— 纯 Router 改动，工作量小。
+- **T130-B**：测试关变体（mid-battle spawn 援军/伏击）—— 跳出 BattleResultPanel/浮字/SFX 三个领域，进入新机制；需中等深度改 battle_scene.gd。
+- **T214-A**：录像数据保存（M3 录像系统的奠基石）—— BattleScene 加 frame-by-frame snapshot 写 JSONL，配合 v0.0.18 jitter / v0.0.19 sway 已留的 RNG 注入接口。
+- **T140 / T121**：选中轮廓 + 战术指令面板 —— 等另一会话 unit_base.gd 改动落地。
+
+---
+
 ## v0.0.19 — 浮字飘升曲线（T120-H）
 
 **交付日期**：2026-05-07

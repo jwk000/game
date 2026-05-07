@@ -66,11 +66,12 @@
 | T120-F 战时浮动伤害数字 | ✅ | v0.0.17 | FloatingDamageLabel (Node2D+Label child) + 三档分级（≤29 白 22pt / 30-79 橙 28pt / ≥80 红 36pt）+ 描边 4px + 双轨 Tween 0.6s 淡出 + 上飘 50px 自释放 + BattleScene._on_any_unit_damaged hook + milestone_capture 新增 410/430/450 midfight frames + 13 新单测 |
 | T120-G 浮字水平错位 | ✅ | v0.0.18 | FloatingDamageLabel.compute_spawn_jitter(rng?) 静态 helper：水平 ±15px + 垂直 0..-10px (negative-only)；可选 RNG 参数为未来录像系统留接口；BattleScene._spawn_floating_damage_label spawn 时 +jitter；6 新单测覆盖范围 / 确定性 / null fallback |
 | T120-H 浮字飘升曲线 | ✅ | v0.0.19 | FloatingDamageLabel.compute_sway_offset(elapsed, phase) 静态 sin helper + `_process` 驱动 X 摆动；振幅 3px + 周期 0.4s（生命周期内 1.5 cycles）+ 每浮字独立随机 phase 避免 lockstep；6 新单测覆盖 sin 数学 + phase 区分 |
+| T133 战斗 SFX 路由接线 | ✅ | v0.0.20 | BattleSfxRouter (RefCounted+static, 7 routing 方法 + 9 SFX path const + should_play 节流 helper) + BattleSfxConductor (Node, EventBus 6 信号订阅 + 50ms 节流 + `_exit_tree` 清理 + 测试 inspector) + BattleScene._setup_battle_sfx_conductor + verify_sfx_routing.gd 集成验证 + 31 新单测；audio/sfx 文件由另一会话 ship，本版 silent-fail 等文件 |
 | T123 暂停 + 慢放系统 | ✅ | v0.0.8 | TimeManager (0/0.5/1/2/4×) + SpeedPanel + 28 单测 |
 | T130 三张测试关 | ✅ | v0.0.10 | SQUAD_PRESETS + 3 inherited .tscn + MainMenu 重做 + 8 单测 |
 | T131-T132 Quality Gate | ⏸️ | - | 调优 + 验收（依赖 T130 玩家盲测） |
 
-**测试覆盖**：489 GUT 单元测试通过（v0.0.19）。
+**测试覆盖**：520 GUT 单元测试通过（v0.0.20）。
 
 **已交付版本**：
 - v0.0.1（commit `69556e7`）：M0 完整 + M1 部分（寻路 + 数据 + APK + 真机）
@@ -89,6 +90,7 @@
 - v0.0.17（commit `9d92d07`）：T120-F 战时浮动伤害数字（FloatingDamageLabel Node2D + 三档分级配色 + 描边 + 双轨 Tween 自释放 + BattleScene hook + milestone_capture midfight frames + 13 新单测）
 - v0.0.18（commit `7c0d634`）：T120-G 浮字水平错位（compute_spawn_jitter 静态 helper + 可选 RNG 参数为未来录像系统留接口 + 水平 ±15px / 垂直 0..-10px negative-only + 6 新单测）
 - v0.0.19（commit `883b848`）：T120-H 浮字飘升曲线（compute_sway_offset 静态 sin helper + `_process` 驱动 X 摆动 + 振幅 3px / 周期 0.4s / 每浮字独立随机 phase + 6 新单测）
+- v0.0.20（commit 待 backfill）：T133 战斗 SFX 路由接线（BattleSfxRouter 纯路由 + BattleSfxConductor EventBus 订阅 + 50ms 节流 + AudioManager silent-fail 等 audio/sfx 文件 + verify_sfx_routing.gd 集成验证 + 31 新单测）
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 
@@ -501,6 +503,26 @@ T132  M1 Quality Gate 验收
   Effort:   6-8 小时
   Skills:   [review-work]
   Category: deep
+
+T133  战斗 SFX 路由接线 ✅ v0.0.20
+  Owner:    Audio + Gameplay Engineer
+  Inputs:   AudioManager (v0.0.0) + EventBus 战斗信号 (v0.0.0)
+  Outputs:  scripts/audio/battle_sfx_router.gd (RefCounted + static
+              routing helpers + 9 SFX path const + 节流策略)
+            scripts/audio/battle_sfx_conductor.gd (Node + EventBus
+              订阅 + 50ms 节流 + AudioManager.play_sfx 派发)
+            scripts/battle/battle_scene.gd: _setup_battle_sfx_conductor
+            tools/visual_qa/verify_sfx_routing.gd (集成验证脚本)
+            tests/unit/test_battle_sfx_router.gd (21 case)
+            tests/unit/test_battle_sfx_conductor.gd (10 case)
+  Depends:  EventBus + AudioManager (autoload)
+  Effort:   3-4 小时（实际 ~3 小时）
+  Skills:   []
+  Category: unspecified-low
+  Notes:    audio/sfx/*.wav 文件由另一会话独立生产；本版 ship 时
+            silent-fail (AudioManager line 120-122)，文件 ship 后自动有声。
+            T133-B (按阵营拆 unit_died 声音) / T133-C (BGM 战斗状态切换)
+            为后续 polish 候选。
 ```
 
 **M1 总工时估算**：180-260 小时 / 4 周
