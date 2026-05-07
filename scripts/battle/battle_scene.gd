@@ -61,6 +61,17 @@ var _battle_id: String = ""
 var _battle_active: bool = false
 var _result: String = ""  # "victory" / "defeat" / ""
 
+# v0.0.9 T122 — battle-wide stats accumulators for the result panel.
+# We populate these by subscribing to EventBus.unit_damaged + .unit_died
+# in _ready, and partition events by faction membership in our local
+# _friendly_units / _enemy_units arrays. The accumulators are reset on
+# every _start_battle (restart re-zeroes them).
+var _battle_started_at_ms: int = 0
+var _dmg_dealt_to_enemy: int = 0      # Damage from FRIENDLY → ENEMY
+var _dmg_taken_by_friendly: int = 0   # Damage from ENEMY → FRIENDLY
+var _friendly_kills: int = 0          # Enemies killed by friendlies
+var _friendly_deaths: int = 0         # Friendlies killed
+
 # ─── Pathfinding Context (T100.6 / T100.7) ──────────────────────────────────
 # Public properties — UnitBase reads these via Object.get() once context is
 # registered (group "battle_scene"). Default: 30×30 grass map with origin
@@ -113,10 +124,10 @@ func get_all_live_units() -> Array:
 @onready var _friendly_count_label: Label = $HUD/TopBar/HBox/FriendlyCount
 @onready var _enemy_count_label: Label = $HUD/TopBar/HBox/EnemyCount
 @onready var _status_label: Label = $HUD/TopBar/HBox/StatusLabel
-@onready var _result_overlay: ColorRect = $HUD/ResultOverlay
-@onready var _result_label: Label = $HUD/ResultOverlay/VBox/ResultText
-@onready var _result_back_button: Button = $HUD/ResultOverlay/VBox/BackButton
-@onready var _result_restart_button: Button = $HUD/ResultOverlay/VBox/RestartButton
+# v0.0.9 T122 — battle result panel (replaces the old ResultOverlay
+# label-only placeholder). Built at runtime so the .tscn stays small
+# and unit tests can instantiate it standalone.
+var _result_panel: BattleResultPanel = null
 
 # v0.0.8 T120 — battle time-control panel (right-top corner).
 # Built at runtime so we don't have to hand-edit the .tscn for every
@@ -136,15 +147,18 @@ var _unit_info_panel: UnitInfoPanel = null
 func _ready() -> void:
 	_battle_id = "battle_%d" % Time.get_ticks_msec()
 
-	# Hide result overlay initially.
-	_result_overlay.visible = false
-
-	# Wire result buttons.
-	_result_back_button.pressed.connect(_on_back_to_menu_pressed)
-	_result_restart_button.pressed.connect(_on_restart_pressed)
-
 	# Listen to EventBus for unit deaths.
 	EventBus.unit_died.connect(_on_unit_died)
+	# v0.0.9 T122 — also listen for damage events to feed the result panel.
+	# We don't compute these from HP deltas because heals would distort
+	# the figures; raw unit_damaged emits = total inflicted damage.
+	EventBus.unit_damaged.connect(_on_unit_damaged)
+
+	# v0.0.9 T122 — install the result panel before _start_battle so it
+	# is ready to receive battle_ended (defensive — in practice the
+	# fight runs many seconds, plenty of time for any subscriber to
+	# connect, but cheap insurance).
+	_setup_battle_result_panel()
 
 	# v0.0.8 T120 — install the SpeedPanel into the HUD CanvasLayer.
 	# Built before _start_battle so the player sees the controls from
@@ -247,6 +261,13 @@ func _start_battle() -> void:
 	_enemy_units.clear()
 	_result = ""
 	_battle_active = true
+
+	# v0.0.9 T122 — reset stats accumulators (handles restart correctly).
+	_battle_started_at_ms = Time.get_ticks_msec()
+	_dmg_dealt_to_enemy = 0
+	_dmg_taken_by_friendly = 0
+	_friendly_kills = 0
+	_friendly_deaths = 0
 
 	# Spawn friendlies.
 	for entry in friendly_squad:
@@ -358,6 +379,23 @@ func _setup_unit_info_panel() -> void:
 	_unit_info_panel = UnitInfoPanel.new()
 	_unit_info_panel.name = "UnitInfoPanel"
 	_hud.add_child(_unit_info_panel)
+
+
+## v0.0.9 T122 — battle result panel. Lives in HUD CanvasLayer above
+## the world; subscribes to EventBus.battle_ended itself, but we still
+## hold a ref so we can wire its restart_pressed / back_pressed
+## actions to the existing scene-change callbacks.
+func _setup_battle_result_panel() -> void:
+	if _hud == null:
+		return
+	_result_panel = BattleResultPanel.new()
+	_result_panel.name = "BattleResultPanel"
+	_hud.add_child(_result_panel)
+	# Route the panel's actions into the BattleScene callbacks. Doing
+	# the routing in BattleScene (not in the panel) means the panel
+	# stays unit-testable without a SceneTree.change_scene_to_file path.
+	_result_panel.restart_pressed.connect(_on_restart_pressed)
+	_result_panel.back_pressed.connect(_on_back_to_menu_pressed)
 
 
 ## v0.0.8 T120 — click-to-select adapter. Routes mouse/touch input into
@@ -505,6 +543,16 @@ func _on_unit_died(unit: Node, _killer: Node) -> void:
 	if unit not in _friendly_units and unit not in _enemy_units:
 		return  # Not our unit.
 
+	# v0.0.9 T122 — tally kills + deaths by faction. We use array
+	# membership rather than the killer arg because (a) some deaths are
+	# self-inflicted (e.g. siege misfire — none today, but planned) and
+	# (b) we already have authoritative faction lists. Counting the
+	# victim's side keeps the math simple.
+	if unit in _enemy_units:
+		_friendly_kills += 1
+	elif unit in _friendly_units:
+		_friendly_deaths += 1
+
 	print("[BattleScene] Unit died: %s" % unit)
 	_update_hud()
 
@@ -516,6 +564,20 @@ func _on_unit_died(unit: Node, _killer: Node) -> void:
 		_finish_battle("victory")
 	elif _count_alive(_friendly_units) == 0:
 		_finish_battle("defeat")
+
+
+# v0.0.9 T122 — accumulate damage by faction direction. Only counts
+# damage events while the battle is active so post-battle cleanup
+# corpse fades / final hits don't pollute the figures.
+func _on_unit_damaged(unit: Node, amount: int, _source: Node) -> void:
+	if not _battle_active:
+		return
+	if amount <= 0:
+		return  # Defensive: shouldn't happen, but UnitBase clamps to ≥0.
+	if unit in _enemy_units:
+		_dmg_dealt_to_enemy += amount
+	elif unit in _friendly_units:
+		_dmg_taken_by_friendly += amount
 
 
 func _count_alive(units: Array[UnitBase]) -> int:
@@ -532,17 +594,31 @@ func _finish_battle(result: String) -> void:
 	_battle_active = false
 	_result = result
 
+	# v0.0.9 T122 — extended stats payload feeds the result panel. All
+	# fields are best-effort: accumulators only count events that fired
+	# while _battle_active was true, so a battle that ends on the very
+	# first hit still reports sensible non-NaN numbers.
+	var duration_ms: int = max(0, Time.get_ticks_msec() - _battle_started_at_ms)
 	var stats := {
+		"battle_id": _battle_id,
 		"friendly_alive": _count_alive(_friendly_units),
 		"enemy_alive": _count_alive(_enemy_units),
-		"battle_id": _battle_id,
+		"friendly_total": _friendly_units.size(),
+		"enemy_total": _enemy_units.size(),
+		"friendly_kills": _friendly_kills,
+		"friendly_deaths": _friendly_deaths,
+		"dmg_dealt_to_enemy": _dmg_dealt_to_enemy,
+		"dmg_taken_by_friendly": _dmg_taken_by_friendly,
+		"duration_ms": duration_ms,
 	}
 	EventBus.battle_ended.emit(_battle_id, result, stats)
 
 	print("[BattleScene] Battle ended: %s | %s" % [result, stats])
 
-	# Show result overlay.
-	_show_result_overlay(result)
+	# Result panel auto-shows because it subscribes to battle_ended in
+	# its own _ready. We don't drive it directly here so the same path
+	# works for tests that emit synthetic battle_ended without a
+	# BattleScene around them.
 
 
 # ─── HUD ─────────────────────────────────────────────────────────────────────
@@ -558,16 +634,6 @@ func _update_hud() -> void:
 	else:
 		_status_label.text = _result.to_upper()
 		_status_label.modulate = Color(0.20, 0.85, 0.30) if _result == "victory" else Color(0.95, 0.30, 0.30)
-
-
-func _show_result_overlay(result: String) -> void:
-	_result_overlay.visible = true
-	if result == "victory":
-		_result_label.text = "VICTORY!"
-		_result_label.modulate = Color(0.30, 0.85, 0.30)
-	else:
-		_result_label.text = "DEFEAT"
-		_result_label.modulate = Color(0.95, 0.30, 0.30)
 
 
 # ─── UI Callbacks ────────────────────────────────────────────────────────────
