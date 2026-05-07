@@ -500,3 +500,131 @@ func test_mvp_anim_constants_locked():
 	var start_scale: Vector2 = PanelScriptForConsts.MVP_ANIM_POPIN_START_SCALE
 	assert_almost_eq(start_scale.x, 0.6, 0.001,
 		"pop-in start scale.x feeds the 'punching out' impression")
+
+
+# ─── Defeat-Tone MVP Variant (v0.0.16 T122-F) ────────────────────────
+
+
+func test_defeat_path_tag_paints_silver_font():
+	# Defeat outcome — the tag's font_color theme override must be
+	# the cool silver-blue palette, not the warm gold reserved for
+	# victory. This is the cardinal visual difference between paths.
+	# Asserting font_color (not modulate) because modulate alone can't
+	# turn gold text silver — modulate is multiplicative.
+	var p := _make_panel()
+	var stats: Dictionary = _sample_stats()
+	stats["mvp"] = _sample_mvp()
+	p.show_result("defeat", stats)
+	p.skip_mvp_animation_to_end()
+	var disp: Dictionary = p.get_mvp_display()
+	assert_false(bool(disp["is_victory"]),
+		"is_victory must be false when result == 'defeat'")
+	var tag_color: Color = disp["tag_font_color"]
+	# COLOR_MVP_TAG_DEFEAT_FONT = (0.85, 0.88, 0.93)
+	assert_almost_eq(tag_color.r, 0.85, 0.01,
+		"defeat tag font_color.r must be silver, not gold")
+	assert_almost_eq(tag_color.b, 0.93, 0.01,
+		"defeat tag font_color.b must be silver-blue (high blue channel)")
+	# Name label too — defeat paints both labels silver-tinted.
+	var name_color: Color = disp["name_font_color"]
+	assert_almost_eq(name_color.b, 0.95, 0.01,
+		"defeat name font_color must shift toward silver")
+
+
+func test_victory_path_tag_paints_gold_font():
+	# Inverse of the above — victory must paint the gold font_color.
+	# Locks the cross-path symmetry so a regression that breaks the
+	# is_victory dispatch surfaces immediately.
+	var p := _make_panel()
+	var stats: Dictionary = _sample_stats()
+	stats["mvp"] = _sample_mvp()
+	p.show_result("victory", stats)
+	p.skip_mvp_animation_to_end()
+	var disp: Dictionary = p.get_mvp_display()
+	assert_true(bool(disp["is_victory"]),
+		"is_victory must be true when result == 'victory'")
+	var tag_color: Color = disp["tag_font_color"]
+	# COLOR_MVP_NAME = (0.96, 0.85, 0.30) — warm gold.
+	assert_almost_eq(tag_color.r, 0.96, 0.01,
+		"victory tag font_color.r must be gold")
+	assert_almost_eq(tag_color.b, 0.30, 0.01,
+		"victory tag font_color.b must be low (gold has little blue)")
+
+
+func test_defeat_path_starts_at_softer_scale():
+	# Defeat pop-in starts at scale=(0.85,0.85), not the more
+	# aggressive (0.6,0.6) used for victory. Locks the "no big
+	# bounce-in" decision.
+	var p := _make_panel()
+	var stats: Dictionary = _sample_stats()
+	stats["mvp"] = _sample_mvp()
+	p.show_result("defeat", stats)
+	var disp: Dictionary = p.get_mvp_display()
+	var sc: Vector2 = disp["row_scale"]
+	assert_almost_eq(sc.x, 0.85, 0.001,
+		"defeat pop-in must start at gentler 0.85 scale")
+	assert_almost_eq(sc.y, 0.85, 0.001, "same on y axis")
+
+
+func test_outcome_swap_repaints_tag_color():
+	# A defeat-then-victory replay (e.g. player retries and wins) must
+	# repaint the tag back to gold — not leave it stuck at silver.
+	# The swap is the most common failure mode for outcome-aware UI.
+	var p := _make_panel()
+	var stats: Dictionary = _sample_stats()
+	stats["mvp"] = _sample_mvp()
+	p.show_result("defeat", stats)
+	p.skip_mvp_animation_to_end()
+	# Sanity check that the precondition holds.
+	var d_disp: Dictionary = p.get_mvp_display()
+	assert_almost_eq(Color(d_disp["tag_font_color"]).b, 0.93, 0.01,
+		"precondition: defeat run paints tag silver-blue")
+	# Replay as a victory.
+	p.show_result("victory", stats)
+	p.skip_mvp_animation_to_end()
+	var v_disp: Dictionary = p.get_mvp_display()
+	assert_true(bool(v_disp["is_victory"]),
+		"is_victory flips on second show")
+	assert_almost_eq(Color(v_disp["tag_font_color"]).b, 0.30, 0.01,
+		"victory replay must repaint tag font_color to gold (low blue)")
+
+
+func test_defeat_path_reaches_settle_without_flash_overshoot():
+	# Skip-to-end on defeat must not leave the row in a flash-peak
+	# state (which only the victory path produces). The tag's
+	# modulate should still be at rest (alpha=0.85, RGB=white) so the
+	# silver font_color underneath renders cleanly without being
+	# brightened to white.
+	var p := _make_panel()
+	var stats: Dictionary = _sample_stats()
+	stats["mvp"] = _sample_mvp()
+	p.show_result("defeat", stats)
+	p.skip_mvp_animation_to_end()
+	var disp: Dictionary = p.get_mvp_display()
+	assert_false(bool(disp["is_animating"]),
+		"defeat tween must terminate after skip")
+	var tag_mod: Color = disp["tag_modulate"]
+	# rest modulate is white .85 alpha — not white peak (1,1,1,1).
+	assert_lt(tag_mod.a, 0.95,
+		"tag modulate alpha must NOT be at the flash peak (1.0) — rest "
+		+ "alpha should be 0.85")
+
+
+func test_defeat_constants_locked():
+	# Lock the defeat-path-specific constants so a future tweak is
+	# deliberate. Symmetric to the victory constant lock above.
+	assert_almost_eq(
+		float(PanelScriptForConsts.MVP_ANIM_DEFEAT_POPIN_DURATION_S),
+		0.40, 0.001,
+		"defeat pop-in is slower than victory's 0.25s for sober pacing"
+	)
+	var def_start: Vector2 = PanelScriptForConsts.MVP_ANIM_DEFEAT_POPIN_START_SCALE
+	assert_almost_eq(def_start.x, 0.85, 0.001,
+		"defeat start scale is gentler than victory's 0.6")
+	assert_almost_eq(
+		float(PanelScriptForConsts.MVP_ANIM_DEFEAT_TOTAL_S), 0.70, 0.001,
+		"defeat total = delay + slower pop-in (no flash phase)"
+	)
+	var def_color: Color = PanelScriptForConsts.COLOR_MVP_TAG_DEFEAT_REST
+	assert_almost_eq(def_color.b, 0.88, 0.01,
+		"defeat tag rest color is silver-blue (matches microline tone)")
