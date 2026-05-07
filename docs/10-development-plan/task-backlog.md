@@ -70,7 +70,7 @@
 - v0.0.7（commit `7072223`）：T113-A 战斗手感三件套（CameraShake + 击中闪红 + 4 阶段尸体停留）+ 12 单测
 - v0.0.8（commit `66aab66`）：T120 单位选中信息面板 + T123 暂停慢放系统（4 档速度 + SpeedPanel）+ 47 新单测
 - v0.0.9（commit `bd8f7cb`）：T122 战斗结算面板（BattleResultPanel + 6 项 stats + 11 新单测）
-- v0.0.10（commit `pending`）：T130 三张测试关（SQUAD_PRESETS + 3 inherited .tscn + MainMenu 3 进关 + 8 新单测）
+- v0.0.10（commit `7ec7fec`）：T130 三张测试关（SQUAD_PRESETS + 3 inherited .tscn + MainMenu 3 进关 + 8 新单测）
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 
