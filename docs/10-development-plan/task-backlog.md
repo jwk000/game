@@ -90,7 +90,7 @@
 - v0.0.17（commit `9d92d07`）：T120-F 战时浮动伤害数字（FloatingDamageLabel Node2D + 三档分级配色 + 描边 + 双轨 Tween 自释放 + BattleScene hook + milestone_capture midfight frames + 13 新单测）
 - v0.0.18（commit `7c0d634`）：T120-G 浮字水平错位（compute_spawn_jitter 静态 helper + 可选 RNG 参数为未来录像系统留接口 + 水平 ±15px / 垂直 0..-10px negative-only + 6 新单测）
 - v0.0.19（commit `883b848`）：T120-H 浮字飘升曲线（compute_sway_offset 静态 sin helper + `_process` 驱动 X 摆动 + 振幅 3px / 周期 0.4s / 每浮字独立随机 phase + 6 新单测）
-- v0.0.20（commit 待 backfill）：T133 战斗 SFX 路由接线（BattleSfxRouter 纯路由 + BattleSfxConductor EventBus 订阅 + 50ms 节流 + AudioManager silent-fail 等 audio/sfx 文件 + verify_sfx_routing.gd 集成验证 + 31 新单测）
+- v0.0.20（commit `80e561e`）：T133 战斗 SFX 路由接线（BattleSfxRouter 纯路由 + BattleSfxConductor EventBus 订阅 + 50ms 节流 + AudioManager silent-fail 等 audio/sfx 文件 + verify_sfx_routing.gd 集成验证 + 31 新单测）
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 
