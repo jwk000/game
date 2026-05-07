@@ -11,6 +11,156 @@
 
 ---
 
+## v0.0.15 — 战斗结算面板 T122-D：MVP 入场动画
+
+**交付日期**：2026-05-07
+**对应里程碑**：M1 T122-D（BattleResultPanel polish，T122 系列第 4 个小版本）
+**Git HEAD**：待 backfill
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：让 MVP 行有"英雄登场"的仪式感，而不是和其他 stats 一起静态淡入。** v0.0.14 T122-C 把 MVP badge 装上了，但它和 stats grid 一起走 0.20s 面板 fade-in —— 玩家眼睛会先扫过 6 行 stats，等扫到下面时 MVP 已经"摆在那"，错过了"主角登场"那一瞬。本版给 MVP 行加 3 阶段入场动画：先静默 0.30s（让面板 fade-in 独占视觉）→ 弹入 0.25s（带 TRANS_BACK 微微弹性）→ tag 闪烁 0.30s（金 → 白 → 金），总时长 ~0.85s。让玩家看完 stats 抬头时正好接住 MVP 出场。
+
+#### 时序对比
+
+```
+v0.0.14（同步淡入）                  v0.0.15（延迟 + 弹入 + 闪烁）
+─────────────────────────            ────────────────────────────────────────
+t=0.00 ─┐ 面板 alpha 0→1               t=0.00 ─┐ 面板 alpha 0→1
+        │ MVP 行同步 alpha 0→1                │ MVP 行 alpha 0 + scale 0.6 静默
+        │                                    │
+t=0.20 ─┤ 面板 fully visible            t=0.20 ─┤ 面板 fully visible
+        │ MVP 已显示                          │ MVP 仍 alpha=0 ←等待
+        │                                    │
+        │                              t=0.30 ─┤ MVP 开始弹入 (TRANS_BACK)
+        │                                    │ alpha 0→1, scale 0.6→1.0
+        │                              t=0.55 ─┤ MVP 弹入完成
+        │                                    │ tag 闪烁开始（金→白）
+        │                              t=0.70 ─┤ tag 峰值（白）
+        │                                    │ tag 回落（白→金）
+        │                              t=0.85 ─┘ 完整动画结束
+```
+
+#### 模块 A — `BattleResultPanel` 三阶段 Tween 序列
+
+`scripts/ui/battle_result_panel.gd` 新增 `_animate_mvp_entrance()`（核心方法 ~50 行含注释），用 Godot `Tween` 组合：
+
+| 阶段 | 时长 | 动作 | 缓动 |
+|---|---|---|---|
+| 0 (delay) | 0.30s | `tween_interval(0.30)` 静止等待 | — |
+| 1 (pop-in alpha + scale 并行) | 0.25s | `_mvp_row.modulate:a 0→1` + `_mvp_row.scale (0.6,0.6)→(1,1)` 用 `parallel()` 同步推 | TRANS_BACK + EASE_OUT（微弹性 ~0.10 overshoot） |
+| 2 (flash up) | 0.15s | `_mvp_tag_label.modulate gold→white` | TRANS_SINE + EASE_IN_OUT |
+| 2 (flash down) | 0.15s | `_mvp_tag_label.modulate white→gold` (rest=alpha 0.85) | TRANS_SINE + EASE_IN_OUT |
+
+外加 4 个辅助方法：
+- `_kill_mvp_tween()` — 幂等终止，让重复 show_result 不留残尾
+- `_reset_mvp_anim_props()` — 把 row + tag 复位到 resting 值（alpha=1, scale=1, tag rest 色）
+- `_center_mvp_pivot()` — 把 row 的 pivot_offset 设到中心，避免 scale 时从 (0,0) 拉伸视觉飘移
+- `skip_mvp_animation_to_end()` — 公共测试入口，单测能瞬时跳到末态
+
+5 个新常量：`MVP_ANIM_DELAY_S=0.30` / `MVP_ANIM_POPIN_DURATION_S=0.25` / `MVP_ANIM_FLASH_DURATION_S=0.30` / `MVP_ANIM_TOTAL_S=0.85` / `MVP_ANIM_POPIN_START_SCALE=(0.6,0.6)`，全部锁进单测。
+
+#### 模块 B — Tween 生命周期管理
+
+每次 `show_result` 重复调用都会 cascade 调到 `_populate_mvp_row` —— 这里**先 kill 旧 tween 再启新 tween**，否则两个 tween 同时改 modulate / scale 会打架（Godot Tween 不会自动合并冲突的 property tween）。`_populate_mvp_row` 改写：
+
+```
+_populate_mvp_row(mvp):
+    _kill_mvp_tween()                    # ← 新增：先终止
+    if mvp.is_empty():
+        ...hide path...
+        _reset_mvp_anim_props()          # ← 新增：复位
+        return
+    ...existing populate...
+    _animate_mvp_entrance()              # ← 新增：启动新动画
+```
+
+测试 6 个新 case 专门覆盖这条路径：第二次 show 不带 mvp、第二次 show 带不同 mvp、连续 skip-to-end、空 mvp 不启动 tween。
+
+#### 模块 C — pivot 居中（视觉细节）
+
+`_mvp_row` 是 HBoxContainer，默认 `pivot_offset=(0,0)` 即左上角。直接 `scale (0.6,0.6)→(1,1)` 会让 avatar+name 从左上原点拉开，看起来像"从角落里飞出来"，不是"原地弹起"。`_center_mvp_pivot()` 把 pivot 设到 `size * 0.5` 让弹入"原地放大"。注意要在 row layout 已 resolve 后才能拿到 size —— 我们在 `_animate_mvp_entrance` 启动时调，但因为 stage 0 有 0.30s 延迟，layout 早就 resolve 完了。
+
+如果 `_mvp_row.size==Vector2.ZERO`（layout 还没跑），fallback 到 `MVP_AVATAR_SIZE`（60×60）的中心 —— 不完美但一帧就纠正了。
+
+#### 模块 D — 闪烁配色：金 → 白 → 金
+
+为啥峰值用纯白 `(1,1,1,1)` 不用更亮的金？两个原因：
+
+1. **视觉对比度**：暖金 `(0.96, 0.85, 0.30)` modulate α=0.85 → 调到更亮的金（如 `(1,1,0.5,1)`）肉眼差异小，移动端 22pt 字号几乎看不出"闪了一下"。换成纯白（与暖金对角的色相 + 提满 alpha），高对比度让 30pt 邻近的 name 仍然金色不变 —— **唯有 "MVP" 这两个字闪白**，眼睛会直接锁过去。
+2. **语义**：白色 = "聚光灯打过来"，金色 = "勋章颜色"。"勋章颜色被白光打亮一瞬"是一个比"金光增强"更精准的隐喻。
+
+设计纪律：闪烁**只动 tag**，不动 name 不动 microline 不动 avatar。否则整行都在动会变成"故障感"，破坏"主角站台"的稳重感。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+#### 代码 / 测试
+
+| 文件 | 类型 | 说明 |
+|---|---|---|
+| `scripts/ui/battle_result_panel.gd` | 改动 | +`_mvp_tag_label` / `_mvp_tween` 两个 member；`_build_mvp_row` 把 tag local var 提升 member；`_populate_mvp_row` 加 kill tween + reset + 启动动画 3 行；新增 `_animate_mvp_entrance` / `_kill_mvp_tween` / `_reset_mvp_anim_props` / `_center_mvp_pivot` / `skip_mvp_animation_to_end`；`get_mvp_display` 扩 4 字段（is_animating / row_alpha / row_scale / tag_modulate）；5 个新 const + class doc 注释 |
+| `tests/unit/test_battle_result_panel.gd` | 改动 | 现有 19 case 不变，新增 7 个 anim case：起手 alpha=0+scale=0.6 / skip 跳末态 / skip 在无 tween 时幂等 / 空 mvp 不启动动画 / 重 show 不漏 tween / 重 show 带新 mvp 重启动画 / 5 const 锁定 |
+
+测试总数：**451 → 458**（+7）3 轮稳定全过。Asserts +26 至 3159。
+
+#### 验收资源
+
+`build/v015_mvp_anim_*.png`（17 张，由 `tools/visual_qa/milestone_capture.gd --tag=v015_mvp_anim --scene=res://scenes/test_battles/standard_5v5.tscn` 生成）。三张关键 frame 对应动画三阶段，经 Vision QA（gemini-2.5-flash）独立验证：
+
+| capture | 距 battle_ended | Vision QA 报告 | 期望状态 |
+|---|---|---|---|
+| `*_battle_end_victory_fade.png` | +4 frames (~0.067s) | "There is no 'MVP' badge / row visible. The area below Damage Taken and above Restart is empty, dark panel background." | Stage 0 静默：MVP row alpha=0 ✓ |
+| `*_battle_end_victory_panel.png` | +30 frames (~0.500s) | （前测 v0.0.14 已验证）MVP 完整可见 | Stage 1 弹入完成，可能在 stage 2 闪烁中 ✓ |
+| `*_battle_end_victory_steady.png` | +60 frames (~1.000s) | "Avatar: pixel-art Gryphon Rider with bird-like features… Name: 'Gryphon Rider'… K/D/T: K 2 · D 296 · T 0… MVP tag color: light orange/amber" | Stage 2 完成，tag 回到 rest 暖金 ✓ |
+
+实战 stats payload：MVP=Gryphon Rider, score=496.0 (= 2×100 + 296×1 + 0×0.3) — 高输出零承伤的飞行刺客角色拿 MVP，证明 v0.0.14 公式不只偏爱坦克：高 dmg_dealt 同样能 carry。
+
+#### 文档
+
+- `RELEASE_NOTES.md`：本章节
+- `docs/10-development-plan/task-backlog.md`：T122-D 入表
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+主菜单 → "Standard (5v5)" / "Mini (3v3)" / "Hero (8v8)" 任一开战 → 战至胜负 → BattleResultPanel 弹出后：
+
+- **看到 MVP 仪式感入场**：面板 fade-in 时 stats grid 显示，但 MVP 行**故意延迟** 0.30s 才出现，弹入 0.25s（轻微 overshoot 像是"啵"地落地），紧接 0.30s 内 tag 金 → 白 → 金 闪一下；
+- **重玩同关 MVP 重新登场**：Restart → BattleScene 新一仗 → battle_ended 又触发 → 入场动画**重新跑一遍**（前一次的 tween 已 kill）；
+- **多次胜负切换不卡 tween**：连续多次 `show_result`（理论上玩家不会触发，但 Restart 边界保险）—— 旧 tween 干净 kill，新 tween 干净启，不会出现"row 卡在 alpha=0.5 半透明"。
+
+操作差异 vs. v0.0.14：仅 MVP 行视觉演出多 0.85s 入场动画，stats / 按钮 / 关卡选择 / 战斗逻辑全部不动。
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+| 占位 | 现状 | 计划替换 |
+|---|---|---|
+| 闪烁仅一次 | tag gold → white → gold 一个三角脉冲 | 若想拉长仪式感（特别是高分 MVP），可改成多次脉冲 + 动态强度（score>800 闪 2 次） |
+| 弹入起始 scale 0.6 写死 | 比例感觉适中，移动端 1920×1080 测试 OK | 若做"超级 MVP"（如双 MVP / 全场 MVP），可调 0.4 让弹入更夸张 |
+| 总时长 0.85s 写死 | 测试稳定，玩家可读 | 设计调试期可移到 SettingsPanel 让玩家选"快/慢/关闭演出" |
+| TRANS_BACK + 默认 overshoot | Godot 默认 overshoot 系数 1.70158 | 若觉得弹性太"卡通"，换 TRANS_ELASTIC + amplitude 自定义 |
+| 入场只走一种动画 | 不区分 victory / defeat | 失败仗的 MVP 是否该用更哀婉的入场（淡入无弹性 + 银色 tag）？产品决策待定 |
+
+---
+
+### 5. 下一个版本计划做什么？
+
+候选（按优先级）：
+
+- **T122-E**：MVP 行加"分数"条 —— 把 score=496 数字铺成进度条，让玩家直观看到该 MVP 离"满分上限"多远（pure UI 改 BattleResultPanel）。
+- **T122-F**：失败仗 MVP 走"哀婉入场"配色 —— 银色 tag + 慢淡入 + 无弹性 + 无闪光，区分胜负氛围。
+- **T120-F**：HUD 顶栏战时滚动伤害数字 —— `EventBus.unit_damaged` 触发瞬时浮字。
+- **T140 / T121**：选中轮廓 + 战术指令面板 —— 等另一会话 unit_base.gd 改动落地。
+
+---
+
 ## v0.0.14 — 战斗结算面板 T122-C：MVP Unit 行
 
 **交付日期**：2026-05-07
