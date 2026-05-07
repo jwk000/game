@@ -11,6 +11,186 @@
 
 ---
 
+## v0.0.17 — 战时浮动伤害数字（T120-F）
+
+**交付日期**：2026-05-07
+**对应里程碑**：M1 T120-F（HUD 战时反馈，T120 系列第 5 个小版本）
+**Git HEAD**：待 backfill
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：每次伤害事件 → 在被击中单位头顶弹出短命浮字（"-36" / "-120" / 等），0.6s 内淡出 + 上飘 50px。** v0.0.16 之前玩家**只能从 HP bar 推断伤害大小** —— 一个红条变短了 30% 但具体多少血？玩家心算不出。看结算面板倒能看到总数，但战时**单次伤害的瞬时反馈完全缺失**。本版加经典 RPG"popcorn"伤害数字：白色普通伤害 / 橙色中等 / 红色大伤害（splash / crit），让玩家眼睛追着浮字读出"哦这把法师暴击 165"，战斗节奏感明显增强。
+
+#### 视觉效果
+
+```
+战斗中（v0.0.17）：单位被击中时头顶弹一个浮字
+                        ─44   ←橙色，big tier (30-79)
+                          ↑
+   ━━━━━━━━━ Knight ━━━━━━━━━
+                          ↓
+                        flicker 0.6s 后消失
+
+伤害分级：
+  amount ≤ 29     白 #F2F2F2  font_size 22pt   "普通命中"
+  amount 30-79    橙 #FFB233   font_size 28pt   "中等命中"
+  amount ≥ 80     红 #FF3333   font_size 36pt   "重击"（splash / 高伤法术）
+```
+
+#### 模块 A — `FloatingDamageLabel` 节点（新建）
+
+`scripts/ui/floating_damage_label.gd`（新建，~145 行含详细注释）。结构：
+
+```
+extends Node2D                       # world-space placement
+  └── Label (child)                  # actual text rendering
+```
+
+为什么 Node2D + Label child 而非 单独 Label：world-space 渲染必须挂在 Node2D transform 下，Control 节点 layout 在 viewport pixel space 不合用。Godot 4 允许 Label 作为 Node2D 的子节点（Control 是 Node 子类），但**显示上跟随父 Node2D 的 transform**。
+
+API：
+| 方法 | 用途 |
+|---|---|
+| `setup(amount: int, _is_crit: bool = false)` | 设置文本 + 颜色 + 字号；自动按阈值分 tier |
+| `static classify_tier(amount: int) -> int` | 纯函数：0=normal/1=big/2=major |
+| `get_display() -> Dictionary` | 测试 inspector：text/font_color/font_size/alpha |
+
+`is_crit` 参数预留 — 当前不做暴击区分（暴击系统 M2），但**接口先开**避免未来 ABI 变更。
+
+#### 模块 B — 三档阈值 + 配色
+
+阈值与 v0.0.3 单位攻击力配套：
+
+| Tier | amount 范围 | 颜色 | 字号 | 实例 |
+|---|---|---|---|---|
+| normal | 0–29 | 近白 (0.95, 0.95, 0.95) | 22pt | Squire 普攻 ~25 dmg |
+| big | 30–79 | 暖橙 (1.00, 0.70, 0.20) | 28pt | Sorceress 法术 / Longbow 远程 |
+| major | 80+ | 警示红 (1.00, 0.20, 0.20) | 36pt | Catapult splash 100+ dmg |
+
+色系刻意**避开 v0.0.13 SpeedLabel 的紫/橙/青** —— SpeedLabel 紫=正常速度，本版橙=中等伤害，玩家不会混淆（不同语义占据屏幕不同区域）。但**警示红和 v0.0.9 DEFEAT 标题红同色** —— 这是有意识的色系一致：红色统一表达"高强度对抗"语境。
+
+#### 模块 C — 字体描边（关键易读性）
+
+战场背景多变（绿色 hex grid / 灰色道路 / 蓝色单位 sprite），单一颜色文字会被吞。每个浮字带 4px 黑色描边（α=0.85）：
+
+```gdscript
+_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+_label.add_theme_constant_override("outline_size", 4)
+```
+
+不带描边的话白色 normal-tier 浮字在白头巾单位上几乎不可见 —— 描边是必需，不是装饰。
+
+#### 模块 D — 浮动 Tween（双轨并行）
+
+`_start_float_tween()` 启动两条 parallel tween：
+
+```
+modulate:a    1.0 → 0.0    in 0.6s   TRANS_QUAD + EASE_OUT
+position:y    y0 → y0-50   in 0.6s   TRANS_QUAD + EASE_OUT
+```
+
+EASE_OUT 让浮字"先快后慢"，模拟自然弹起后逐渐失速，符合玩家从 RPG 里熟悉的"popcorn"feel。Tween `finished` 信号挂 `queue_free` —— 节点自管生命周期，BattleScene 不需要追踪 active labels。
+
+性能：5v5 平均 ~3 active labels 同时存在，8v8 峰值 ~10。每个是 Node2D + Label + Tween，很轻。M3 profile 时若发现成为热点再做对象池，目前不做（v0.0.13 ColorRect 验证过 mid-tier 移动设备也吃得下）。
+
+#### 模块 E — `BattleScene._spawn_floating_damage_label` hook
+
+`scripts/battle/battle_scene.gd` 既有 `_on_any_unit_damaged` 已经订阅了 `EventBus.unit_damaged`（v0.0.7 给 CameraShake 用），追加 `_spawn_floating_damage_label(unit, amount)` 调用：
+
+```gdscript
+func _on_any_unit_damaged(unit: Node, amount: int, _source: Node) -> void:
+    ...existing camera shake logic...
+    _spawn_floating_damage_label(ub, amount)
+
+func _spawn_floating_damage_label(unit: UnitBase, amount: int) -> void:
+    if amount <= 0: return
+    var label = FloatingDamageLabel.new()
+    add_child(label)  # parent = BattleScene root, NOT the unit
+    label.global_position = unit.global_position + Vector2(0, FLOATING_DMG_OFFSET_Y)
+    label.setup(amount)
+```
+
+**关键设计**：parent = BattleScene **不是** unit 本身。如果挂在 unit 下，killing-blow 那次伤害的浮字会和 unit 一起 queue_free（因为 4 阶段 corpse fade 0.6s+ 后 unit 才释放，但 attack→kill→corpse 链条上中间状态会拽走子节点）。挂在 root 让浮字独立生命周期，能正常完成 0.6s 飘升即使 victim 已死。
+
+**FLOATING_DMG_OFFSET_Y = -40**：把浮字起点放在 unit 头顶 40px 处（unit sprite ~80×80，head 在 -40 偏移）。可视上正好在 HP bar 上方。
+
+#### 模块 F — milestone_capture 增加 midfight timeline
+
+为了拍到浮字（短命，0.6s 内消失），timeline frames 在 `[30, 180, 360, 720, 1200, 1800, 2400]` 基础上插入 `410, 430, 450` —— 这是 4× 速度切换后单位密集接战的"高潮 frame"。三帧密集采样几乎保证至少一帧捕到浮字 mid-flight。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+#### 代码 / 测试
+
+| 文件 | 类型 | 说明 |
+|---|---|---|
+| `scripts/ui/floating_damage_label.gd` | **新建** | Node2D + Label child + 三档分级 + 描边 + 双轨 Tween 自释放。~145 行含详细 doc |
+| `scripts/battle/battle_scene.gd` | 改动 | `_on_any_unit_damaged` 末尾追加 `_spawn_floating_damage_label`；新方法 + 1 const `FLOATING_DMG_OFFSET_Y` |
+| `tools/visual_qa/milestone_capture.gd` | 改动 | TIMELINE_FRAMES 加 410/430/450 三个 midfight 采样点 |
+| `tests/unit/test_floating_damage_label.gd` | **新建** | 13 case：7 个 `classify_tier`（边界 / 阈值 / 极端值）+ 5 个 setup（三档 color/font + 负值 clamp + 重设替换）+ 1 个 const 锁定 |
+
+测试总数：**464 → 477**（+13）3 轮稳定全过。Asserts +52 至 3229。
+
+#### 验收资源
+
+`build/v017_dmg_*.png`（20 张，由 `tools/visual_qa/milestone_capture.gd --tag=v017_dmg --scene=res://scenes/test_battles/standard_5v5.tscn` 生成）。其中 `v017_dmg_timeline_f0410.png` 经 Vision QA + 像素采样验证：
+
+- 5 个浮字同时可见：`-44` / `-19` / `-36` / `-15` (×2) ✓
+- 像素采样 RGB (243, 128, 51) 于 -44 字符处 — 暖橙色 (close to COLOR_BIG (1.00, 0.70, 0.20) × outline blend) ✓
+- Vision QA 描述："There are several small floating damage number labels visible." ✓
+- 各浮字位置精确分布在受击单位上方 ✓
+
+#### 文档
+
+- `RELEASE_NOTES.md`：本章节
+- `docs/10-development-plan/task-backlog.md`：T120-F 入表
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+主菜单 → 任一战 → 战斗中：
+
+- **每次伤害都看到浮字**：单位被击中瞬间，头顶蹦出"-N"红/橙/白色数字，0.6s 飘升 50px 后消失；
+- **三档颜色一眼分辨命中强度**：白色普通 / 橙色中等 / 红色重击，玩家可在视野扫过战场时一秒内辨识"对面 Catapult 砸了一下，红字 -130"；
+- **不影响其他系统**：浮字挂在 BattleScene root（不挂单位），killing blow 的浮字不会被尸体释放抹掉；
+- **多浮字共存**：Catapult splash 同时击中 4 个目标 → 4 个红浮字同时飘起，画面节奏感强烈但因为字号小不会糊视线；
+- **浮字与 CameraShake 协同**：大伤害同时触发更强 camera shake + 红色浮字，"重击感"双通道强化。
+
+操作差异 vs. v0.0.16：仅战斗画面多浮字反馈，其他 UI / 战斗逻辑全部不动。
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+| 占位 | 现状 | 计划替换 |
+|---|---|---|
+| `is_crit` 参数预留未用 | classify_tier 仅看 amount | 暴击系统（M2）落地后接入 — crit 命中走"金色 + 闪烁"独立 tier |
+| 浮字位置永远头顶 | `Vector2(0, -40)` 写死 | 飞行单位（Gryphon）head 实际在 -60，需要从 unit data 读 head_offset |
+| 三档阈值写死 | const `TIER_NORMAL_MAX=29 / TIER_BIG_MAX=79` | M3 平衡阶段开放给设计调整，移到 `data/balance/floating_damage.tres` |
+| 文本永远 "-N" | 治疗事件没有对应"+N" 绿字 | 治疗系统（M2 buff/regen）落地后扩展，新 tier "heal"用绿色 |
+| 描边 4px 写死 | inline override | M3 主题系统统一 |
+| `is_crit` API 已存但单测未覆盖 | 因为 classify_tier 不读它 | crit 实装后测试覆盖 |
+| 浮字飞行高度 50px | 适配 Honor 80 横屏 1920×1080 | 不同分辨率适配时可能要 scale |
+
+---
+
+### 5. 下一个版本计划做什么？
+
+候选（按优先级）：
+
+- **T120-G**：浮字加 random horizontal offset（±15px）—— 多次连击同位置时不会全部叠在一条直线上，错位浮起更自然。
+- **T120-H**：浮字字号随暴击/critical hit 动态翻倍 + 描边变金 —— 暴击命中视觉锤击。
+- **T122-E**：MVP 行加分数进度条（依赖产品决策"满分上限"）。
+- **T122-G**：MVP 行头像换 idle 动画循环（要加载 SpriteFrames）。
+- **T140 / T121**：选中轮廓 + 战术指令面板 —— 等另一会话 unit_base.gd 改动落地。
+
+---
+
 ## v0.0.16 — 战斗结算面板 T122-F：失败仗 MVP 配色变体
 
 **交付日期**：2026-05-07
