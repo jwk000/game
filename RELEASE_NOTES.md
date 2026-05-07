@@ -15,7 +15,7 @@
 
 **交付日期**：2026-05-07
 **对应里程碑**：M2 v0.0.6 Phase 3（基于 Phase 1 设计 + Phase 2/2.5 PoC 升级到生产形态）
-**Git HEAD**：（待回填）
+**Git HEAD**：48cf9ee（runtime 集成）/ 629249c（atlas 流水线 + 资产 + 文档）
 
 ---
 
