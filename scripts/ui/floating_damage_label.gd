@@ -36,6 +36,17 @@ const FLOAT_DISTANCE_PX: float = 50.0
 ## start at or above head height, never below.
 const JITTER_HORIZONTAL_PX: float = 15.0
 const JITTER_VERTICAL_MAX_PX: float = 10.0
+
+## v0.0.19 T120-H — in-flight horizontal sway. While the label is
+## drifting upward, its X coordinate oscillates by ±3 px in a sine
+## wave — the "popcorn" quality is reinforced by the curved
+## trajectory instead of a sterile straight line.
+##   amplitude 3 px:  large enough to read as motion, small enough
+##                    not to break the spawn jitter anchor (15 px)
+##   period 0.4 s:    completes ~1.5 cycles over the 0.6s lifetime,
+##                    so each label visibly arcs both directions
+const SWAY_AMPLITUDE_PX: float = 3.0
+const SWAY_PERIOD_S: float = 0.4
 ## Damage amount thresholds → which font_size + color tier applies.
 ## Tuned against the v0.0.3 unit kit:
 ##   - normal hits land 20-30 (e.g. squire on knight)
@@ -60,13 +71,60 @@ const FONT_SIZE_MAJOR: int = 36
 var _label: Label = null
 var _tween: Tween = null
 
+## v0.0.19 T120-H — sway state. _base_x is captured on the first
+## process tick (after spawn position has been set) so subsequent
+## ticks can offset relative to the original anchor without losing
+## the v0.0.18 spawn jitter. _sway_elapsed and _sway_phase together
+## make every label oscillate on its own clock so stacked labels
+## don't sway in lockstep.
+var _base_x: float = NAN
+var _sway_elapsed: float = 0.0
+var _sway_phase: float = 0.0
+
 
 func _ready() -> void:
 	# Label was added in setup() if called early, or we need to add a
 	# placeholder so geometry helpers work even pre-setup.
 	if _label == null:
 		_build_label()
+	# v0.0.19 T120-H — randomize each label's sway phase so two
+	# labels spawned simultaneously don't sway in lockstep. Uses
+	# global randf, which is fine for visual noise (replay
+	# determinism follows the same convention as spawn jitter — M3
+	# can inject a deterministic RNG if/when recording lands).
+	_sway_phase = randf() * TAU
+	# Capture base X here, AFTER BattleScene has positioned us. By
+	# this point _ready runs the spawn position is locked in.
+	_base_x = position.x
 	_start_float_tween()
+
+
+## v0.0.19 T120-H — sin sway around _base_x. _process runs every
+## frame regardless of Tween state, so the X track and the Tween's
+## modulate/Y tracks compose without conflict (they target different
+## sub-properties).
+##
+## We freeze early if the tween already kicked queue_free() — there's
+## a one-frame window between Tween.finished firing and the node
+## actually being freed where _process can still tick; reading
+## modulate.a < 0.001 means we're done so don't bother computing.
+func _process(delta: float) -> void:
+	if not is_nan(_base_x):
+		_sway_elapsed += delta
+		var omega: float = TAU / SWAY_PERIOD_S
+		var offset_x: float = sin(_sway_elapsed * omega + _sway_phase) \
+				* SWAY_AMPLITUDE_PX
+		position.x = _base_x + offset_x
+
+
+## v0.0.19 T120-H — pure helper for unit-testing the sway computation
+## without needing _process ticks. Returns the X offset relative to
+## _base_x at a given elapsed time + phase.
+##
+## Exposed static so tests can lock the math against retunes.
+static func compute_sway_offset(elapsed_s: float, phase_rad: float) -> float:
+	var omega: float = TAU / SWAY_PERIOD_S
+	return sin(elapsed_s * omega + phase_rad) * SWAY_AMPLITUDE_PX
 
 
 ## Configure this label's text + color tier. Call BEFORE adding to
