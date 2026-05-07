@@ -1,6 +1,8 @@
 {
   "rig_id": "human_basic_v1",
-  "doc": "Standard 6-bone humanoid rig used by all Ironpact human ground units. See docs/03-units-races/units-art-spec.md §3 for the design rationale. Heroes/elites extend this via separate rig files.",
+  "doc": "[DEPRECATED at v0.0.6 Phase 3] Replaced by data/rigs/human_v2.json — 12-bone rig with elbow/knee joints, see docs/03-units-races/units-art-spec.md §3. Kept for historical comparison; not loaded by current SkeletalUnitRig flow.",
+  "deprecated": true,
+  "successor": "human_v2",
 
   "size": [128, 160],
   "anchor": [64, 152],

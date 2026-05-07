@@ -1,0 +1,88 @@
+{
+  "rig_id": "human_v2",
+  "doc": "v0.0.6 Phase 3 — 12-bone humanoid rig (head, torso_upper, pelvis, left/right upper-arm + forearm, left/right thigh + shin, weapon). Pure logical structure: bones[*] only describe parent + z-index + name. ALL geometry (bbox, pivot, joint anchor) lives in atlas.json so swapping art does not require touching this file. See docs/03-units-races/units-art-spec.md §3 for design rationale.",
+
+  "target_size": [128, 160],
+  "target_size_doc": "Final on-screen footprint of the assembled rig in BattleScene cell pixels. atlas.png is 1024x1024 with the assembled character spanning ~900px tall; runtime computes scale = target_size[1] / measured_assembled_height_px and applies it to the root Node2D. Standard knight cell is 128x160. Increase to [144,180] (elite) or [192,240] (hero) per spec §0.1.",
+
+
+  "bones": {
+    "torso_upper": {"parent": null,           "z":  0,
+                    "doc": "Root bone. Animations rotate / translate this to drive the whole body."},
+    "head":        {"parent": "torso_upper",  "z":  2,
+                    "doc": "Head + helmet. pivot at neck (top of torso connection)."},
+    "pelvis":      {"parent": "torso_upper",  "z":  0,
+                    "doc": "Waist sash + belt strip between torso and legs. Hosts the leg bones."},
+    "arm_l_upper": {"parent": "torso_upper",  "z":  1,
+                    "doc": "Character-LEFT upper arm. In screen-space (assuming character faces lower-right), this bone shows on screen-RIGHT."},
+    "arm_l_fore":  {"parent": "arm_l_upper",  "z":  1,
+                    "doc": "Character-LEFT forearm + hand. Rotates around elbow."},
+    "arm_r_upper": {"parent": "torso_upper",  "z": -1,
+                    "doc": "Character-RIGHT upper arm. Holds the weapon. Visible nearer to viewer in 45-degree top-down."},
+    "arm_r_fore":  {"parent": "arm_r_upper",  "z": -1,
+                    "doc": "Character-RIGHT forearm + hand. Drives sword swings."},
+    "leg_l_upper": {"parent": "pelvis",       "z":  1,
+                    "doc": "Character-LEFT thigh. Far-side leg in 45-degree view."},
+    "leg_l_lower": {"parent": "leg_l_upper",  "z":  1,
+                    "doc": "Character-LEFT shin + boot. Bends at knee in walk cycle."},
+    "leg_r_upper": {"parent": "pelvis",       "z": -1,
+                    "doc": "Character-RIGHT thigh. Near-side leg."},
+    "leg_r_lower": {"parent": "leg_r_upper",  "z": -1,
+                    "doc": "Character-RIGHT shin + boot."},
+    "weapon":      {"parent": "arm_r_fore",   "z":  3,
+                    "doc": "Weapon (typically a sword). Pivot is at the grip so the hand-end stays anchored to the forearm joint while the blade swings. z=3 keeps the blade in front of the entire body — without it the sword renders behind the torso (which is wrong for a held weapon, even in a 2.5D top-down view)."}
+  },
+
+  "animations": {
+    "idle": {
+      "duration": 2.0, "loop": true, "fps_hint": 4,
+      "doc": "Slow breathing cycle. Torso bobs 2px down, head nods 1deg.",
+      "tracks": {
+        "torso_upper.y_offset": [[0.0, 0.0], [1.0, -2.0], [2.0, 0.0]],
+        "head.rotation":        [[0.0, 0.0], [1.0,  1.0], [2.0, 0.0]]
+      }
+    },
+
+    "walk": {
+      "duration": 0.5, "loop": true, "fps_hint": 8,
+      "doc": "March cycle: legs swing +-15deg with knees bending, arms counter-swing with elbow flex, pelvis sways +-2deg, torso bobs.",
+      "tracks": {
+        "pelvis.rotation":      [[0.0,  2.0], [0.25, -2.0], [0.5,  2.0]],
+        "leg_l_upper.rotation": [[0.0,-15.0], [0.25, 15.0], [0.5,-15.0]],
+        "leg_l_lower.rotation": [[0.0, 25.0], [0.25,  0.0], [0.5, 25.0]],
+        "leg_r_upper.rotation": [[0.0, 15.0], [0.25,-15.0], [0.5, 15.0]],
+        "leg_r_lower.rotation": [[0.0,  0.0], [0.25, 25.0], [0.5,  0.0]],
+        "arm_l_upper.rotation": [[0.0, 10.0], [0.25,-10.0], [0.5, 10.0]],
+        "arm_l_fore.rotation":  [[0.0,-15.0], [0.25, 15.0], [0.5,-15.0]],
+        "arm_r_upper.rotation": [[0.0,-10.0], [0.25, 10.0], [0.5,-10.0]],
+        "arm_r_fore.rotation":  [[0.0, 15.0], [0.25,-15.0], [0.5, 15.0]],
+        "torso_upper.y_offset": [[0.0, 0.0], [0.125, -1.0], [0.25, 0.0], [0.375, -1.0], [0.5, 0.0]]
+      }
+    },
+
+    "attack": {
+      "duration": 0.6, "loop": false, "fps_hint": 6,
+      "doc": "Sword swing. Torso twists -8deg windup then 12deg follow-through. Right shoulder windsup -90deg then comes forward to -30. Forearm whips -60 then 20 (overshoot for impact). Weapon rotates -30 then +30 around its grip pivot.",
+      "tracks": {
+        "torso_upper.rotation": [[0.0,  0.0], [0.2,  -8.0], [0.35, 12.0], [0.6, 0.0]],
+        "torso_upper.x_offset": [[0.0,  0.0], [0.2,  -3.0], [0.35,  5.0], [0.6, 0.0]],
+        "arm_r_upper.rotation": [[0.0,  0.0], [0.2, -90.0], [0.35,-30.0], [0.6, 0.0]],
+        "arm_r_fore.rotation":  [[0.0,  0.0], [0.2, -60.0], [0.35, 20.0], [0.6, 0.0]],
+        "weapon.rotation":      [[0.0,  0.0], [0.2, -30.0], [0.35, 30.0], [0.6, 0.0]]
+      }
+    },
+
+    "death": {
+      "duration": 1.0, "loop": false, "fps_hint": 4,
+      "doc": "Body falls forward (torso 0->75deg, sinks 16px), head droops 30deg, both arms fall outward, weapon flies off in -180deg spin.",
+      "tracks": {
+        "torso_upper.rotation": [[0.0, 0.0], [0.5,  30.0], [1.0,  75.0]],
+        "torso_upper.y_offset": [[0.0, 0.0], [0.5,   8.0], [1.0,  16.0]],
+        "head.rotation":        [[0.0, 0.0], [0.5,  15.0], [1.0,  30.0]],
+        "arm_l_upper.rotation": [[0.0, 0.0], [1.0, -30.0]],
+        "arm_r_upper.rotation": [[0.0, 0.0], [1.0,  30.0]],
+        "weapon.rotation":      [[0.0, 0.0], [0.3, -90.0], [1.0,-180.0]]
+      }
+    }
+  }
+}

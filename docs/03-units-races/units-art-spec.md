@@ -17,9 +17,11 @@
 | 约束 | 数值 | 来源 |
 |---|---|---|
 | 单位站立尺寸 | 128×160 px（普通兵）/ 192×240 px（英雄） | 现 hex 138×160px（tile_size=80），普通兵约 80% 占地、英雄"高出半头" |
-| 图层数 | 6 层（普通兵）/ 8 层（英雄） | 见 §2 |
-| 输出格式 | PNG with alpha，**真透明背景**（v0.0.4 reference 用了白底，不可复用） | SkeletalUnitRig 需要 alpha 通道 |
-| 单图层风格 | 干净轮廓、2-3px 描边、卡通比例（3 头身），俯视 45° | 同 v0.0.4 但**部件分离** |
+| 关节数（普通兵） | **12 关节**（head / torso_upper / pelvis / 左右大臂 / 左右前臂 / 左右大腿 / 左右小腿 / weapon） | v0.0.6 Phase 3：6 关节 PoC 表现僵硬，扩到 12 关节支持肘膝弯曲 + 腰部分离运动 |
+| 关节数（英雄） | 12 关节 + 2-3 装饰层（cape / aura / 武器特效），共 14-15 层 | 见 §2 各英雄描述 |
+| 输出格式 | **单张 1024×1024 PNG atlas**（包含所有 12 关节于贴身留白布局），白底→runtime/工具链抠透明 | 一次生成全部部件，避免 N 次 prompt 风格漂移；切图依赖 `atlas.json` 的 `[bbox + pivot]` 描述 |
+| 朝向规范 | **2.5D 45° 俯视，角色面朝右下方（屏幕右下，约 4-5 点钟方向）** | RTS/MOBA 标准。代码中按 facing 镜像处理"面朝左下"，不另出素材 |
+| 单图层风格 | 干净轮廓、2-3px 描边、卡通比例（3 头身），白底无阴影 | 一致光照便于关节切割时颜色边界识别 |
 | 帧率 / 节奏 | idle 4fps（不变）/ walk 8fps（不变）/ **attack 6fps（v0.0.4 是 12fps，本版减半）** | 用户验收反馈"动作太快看不清" |
 
 ### 0.2 美术风格指纹
@@ -199,128 +201,281 @@
 
 ---
 
-## 3. 6 部件人形 rig.json 模板（普通兵 / 精英 / 英雄共享同一骨骼层级）
+## 3. 12 骨架人形 rig 结构（普通兵 / 精英 / 英雄共享同一骨骼层级）
+
+> **历史**：v0.0.6 PoC 使用 6 关节（torso / 左右臂 / 左右腿 / weapon），但 vision QA 实测"过于僵硬，缺少肘膝弯曲，腰部不会摆动"。Phase 3 升到 12 关节标准人形骨架。原 6 骨 rig `data/rigs/human_basic_v1.json` 保留只读，新版用 `human_v2.json`。
+
+### 3.1 骨架层级树
+
+```
+torso_upper (root, +y 朝下)
+├── head                     (z=+2, 头部 + 头盔)
+├── arm_l_upper              (z=+1, 左大臂；朝向右下时左侧 = 视角远端)
+│   └── arm_l_fore           (z=+1, 左前臂 + 手；可挂 shield 等装备)
+├── arm_r_upper              (z=-1, 右大臂；右侧 = 视角近端，握武器一侧)
+│   └── arm_r_fore           (z=-1, 右前臂 + 手)
+│       └── weapon           (z=-2, 武器；pivot 落在握柄)
+└── pelvis                   (z=0, 腰带 + 大腿连接处)
+    ├── leg_l_upper          (z=+1, 左大腿)
+    │   └── leg_l_lower      (z=+1, 左小腿 + 靴)
+    └── leg_r_upper          (z=-1, 右大腿)
+        └── leg_r_lower      (z=-1, 右小腿 + 靴)
+```
+
+> **z-index 规则（45° 俯视面朝右下）**：单位身体右侧 = 视角近端，所以 right_* 的 z 默认 -1（更近 = 上层覆盖），left_* 的 z 默认 +1。weapon 是 -2 必须压过整个右臂。这套规则在 facing 镜像（面朝左下）时自动反转，runtime `SkeletalUnitRig` 看 `unit.facing` 直接 `scale.x *= -1` 处理，骨架数据不动。
+
+### 3.2 关节锚点设计（rig 像素坐标系，单位站立 128×160）
+
+| bone | parent | anchor (rig 坐标) | pivot 描述 | 备注 |
+|---|---|---|---|---|
+| torso_upper | (root) | [64, 75] | 胸腔几何中心 | y=75 把腰带置于 y≈100 |
+| head | torso_upper | [64, 35] | 颈椎根（torso 与 head 接缝） | 旋转 head 时绕颈椎而非头顶 |
+| arm_l_upper | torso_upper | [48, 65] | 左肩关节 | 朝向右下时左肩偏远 + 偏小 |
+| arm_l_fore | arm_l_upper | [48, 90] | 左肘 | walk/attack 中肘部需要明显弯曲 |
+| arm_r_upper | torso_upper | [80, 65] | 右肩关节 | 持武器侧，扫角范围最大 |
+| arm_r_fore | arm_r_upper | [80, 90] | 右肘 | attack 时前臂可单独 90° 抽出 |
+| pelvis | torso_upper | [64, 100] | 腰带中心 | walk 时 ±3° 摆动产生节奏 |
+| leg_l_upper | pelvis | [56, 105] | 左髋 | |
+| leg_l_lower | leg_l_upper | [56, 130] | 左膝 | walk 中曲膝表现脚步 |
+| leg_r_upper | pelvis | [72, 105] | 右髋 | |
+| leg_r_lower | leg_r_upper | [72, 130] | 右膝 | |
+| weapon | arm_r_fore | [80, 110] | 握柄（sprite 底部） | 握柄锚定，刃部跟随挥舞 |
+
+**rig 锚点（脚底中心）**：[64, 152] —— 单位被引擎放置在地块时这个点对齐到 hex 中心。
+
+### 3.3 4 动画关键帧规范
+
+通用约束：
+- `duration` 单位秒；`tracks` 的 keyframe 是 `[time_seconds, value]` 数组
+- rotation 单位度，linear lerp，区间外 clamp 到首/尾值
+- 支持 tracks：`<bone>.rotation` / `.x_offset` / `.y_offset` / `.scale_x` / `.scale_y`
+- 节奏：idle 2.0s loop / walk 0.5s loop / attack 0.6s（英雄 1.0s）/ death 1.0s
 
 ```jsonc
 {
-  "rig_id": "human_basic_v1",
-  "size": [128, 160],            // 普通兵；精英覆盖为 [144,180]、英雄 [192,240]
-  "anchor": [64, 152],           // 脚底中心，单位站立的脚下点
+  "rig_id": "human_v2",
+  "size": [128, 160],
+  "anchor": [64, 152],
+  "atlas": "art/units_skeletal/human/{unit_id}/atlas.png",
+  "atlas_meta": "art/units_skeletal/human/{unit_id}/atlas.json",
   "bones": {
-    "torso":     {"parent": null,    "anchor": [64,  72], "z": 0},
-    "arm_left":  {"parent": "torso", "anchor": [50,  60], "pivot": [50,60], "z": +1},
-    "arm_right": {"parent": "torso", "anchor": [78,  60], "pivot": [78,60], "z": -1},
-    "leg_left":  {"parent": "torso", "anchor": [56, 110], "pivot": [56,110],"z": +1},
-    "leg_right": {"parent": "torso", "anchor": [72, 110], "pivot": [72,110],"z": -1},
-    "weapon":    {"parent": "arm_right", "anchor": [0,  20], "pivot": [0,0], "z": +2}
+    /* §3.2 表 */
   },
   "animations": {
-    "idle":   {"duration": 2.0, "loop": true,  "fps_hint": 4,
-               "tracks": {"torso.y": [[0,0],[1.0,-2],[2.0,0]]}},
-    "walk":   {"duration": 0.5, "loop": true,  "fps_hint": 8,
-               "tracks": {
-                 "leg_left.rotation":  [[0,-15],[0.25,15],[0.5,-15]],
-                 "leg_right.rotation": [[0, 15],[0.25,-15],[0.5, 15]],
-                 "arm_left.rotation":  [[0, 10],[0.25,-10],[0.5, 10]],
-                 "arm_right.rotation": [[0,-10],[0.25, 10],[0.5,-10]]
-               }},
-    "attack": {"duration": 0.6, "loop": false, "fps_hint": 6,
-               "tracks": {
-                 "arm_right.rotation": [[0,0],[0.2,-100],[0.35,-30],[0.6,0]],
-                 "weapon.rotation":    [[0,0],[0.2,-30], [0.35,30], [0.6,0]],
-                 "torso.x":            [[0,0],[0.2,-3], [0.35,5],  [0.6,0]]
-               }},
-    "death":  {"duration": 1.0, "loop": false, "fps_hint": 4,
-               "tracks": {
-                 "torso.rotation":  [[0,0],[0.5,30],[1.0,75]],
-                 "torso.y":         [[0,0],[0.5,8],[1.0,16]],
-                 "weapon.rotation": [[0,0],[0.3,-90],[1.0,-180]]
-               }}
+    "idle": {
+      "duration": 2.0, "loop": true,
+      "tracks": {
+        "torso_upper.y_offset": [[0,0],[1.0,-2],[2.0,0]],   // 呼吸
+        "head.rotation":        [[0,0],[1.0, 1],[2.0,0]]    // 微点头
+      }
+    },
+    "walk": {
+      "duration": 0.5, "loop": true,
+      "tracks": {
+        "pelvis.rotation":         [[0, 2],[0.25,-2],[0.5, 2]],  // 腰扭动
+        "leg_l_upper.rotation":    [[0,-15],[0.25, 15],[0.5,-15]],
+        "leg_l_lower.rotation":    [[0, 25],[0.25,  0],[0.5, 25]],  // 后摆时曲膝
+        "leg_r_upper.rotation":    [[0, 15],[0.25,-15],[0.5, 15]],
+        "leg_r_lower.rotation":    [[0,  0],[0.25, 25],[0.5,  0]],
+        "arm_l_upper.rotation":    [[0, 10],[0.25,-10],[0.5, 10]],
+        "arm_l_fore.rotation":     [[0,-15],[0.25, 15],[0.5,-15]],  // 反向，自然摆臂
+        "arm_r_upper.rotation":    [[0,-10],[0.25, 10],[0.5,-10]],
+        "arm_r_fore.rotation":     [[0, 15],[0.25,-15],[0.5, 15]],
+        "torso_upper.y_offset":    [[0,0],[0.125,-1],[0.25,0],[0.375,-1],[0.5,0]]
+      }
+    },
+    "attack": {
+      "duration": 0.6, "loop": false,
+      "tracks": {
+        "torso_upper.rotation":  [[0,0],[0.2,-8],[0.35, 12],[0.6,0]],   // 上半身蓄力转体
+        "arm_r_upper.rotation":  [[0,0],[0.2,-90],[0.35,-30],[0.6,0]],
+        "arm_r_fore.rotation":   [[0,0],[0.2,-60],[0.35, 20],[0.6,0]],   // 前臂额外抽出 + 收回
+        "weapon.rotation":       [[0,0],[0.2,-30],[0.35, 30],[0.6,0]],   // 武器顺势
+        "torso_upper.x_offset":  [[0,0],[0.2,-3],[0.35, 5],[0.6,0]]
+      }
+    },
+    "death": {
+      "duration": 1.0, "loop": false,
+      "tracks": {
+        "torso_upper.rotation":  [[0,0],[0.5, 30],[1.0, 75]],
+        "torso_upper.y_offset":  [[0,0],[0.5,  8],[1.0, 16]],
+        "head.rotation":         [[0,0],[0.5, 15],[1.0, 30]],
+        "arm_l_upper.rotation":  [[0,0],[1.0,-30]],
+        "arm_r_upper.rotation":  [[0,0],[1.0, 30]],
+        "weapon.rotation":       [[0,0],[0.3,-90],[1.0,-180]]            // 武器脱手旋转
+      }
+    }
   }
 }
 ```
 
-> **关键设计**：
-> - `tracks` 用线性插值的 `[time, value]` 关键帧数组（runtime 用 lerp 即可，不需要 bezier）
-> - `fps_hint` 仅供调试 UI 显示，实际渲染按 `duration` 连续插值（自然 30fps+ 流畅）
-> - 英雄/精英可以**覆盖 attack/idle 的 duration**（更长更慢更隆重），骨骼结构不变 → 复用率最大化
-> - 所有 rotation 单位是**度**（不是弧度），方便人手写
-
-### 英雄专属动画 override（叠加在 human_basic_v1 上）
+### 3.4 英雄专属动画 override（叠加在 human_v2 上）
 
 ```jsonc
 {
   "rig_id": "human_hero_silvermark_duke",
-  "extends": "human_basic_v1",
-  "size": [192, 240],            // 4 头身
+  "extends": "human_v2",
+  "size": [192, 240],
+  "extra_layers": ["cape", "aura_glow"],
   "animation_overrides": {
-    "idle":   {"duration": 3.0, "tracks": {"torso.y": [[0,0],[1.5,-3],[3.0,0]]}},
-    "attack": {"duration": 1.0, "tracks": {"arm_right.rotation": [[0,0],[0.4,-110],[0.6,-130],[0.7,-30],[1.0,0]]}}
-  },
-  "extra_layers": ["aura_glow", "feet_glow"]   // 普通 rig 不画的图层
+    "idle":   {"duration": 3.0, "tracks": {"torso_upper.y_offset": [[0,0],[1.5,-3],[3.0,0]],
+                                             "cape.rotation":         [[0,0],[1.5, 5],[3.0,0]]}},
+    "attack": {"duration": 1.0, "tracks": {
+        "arm_r_upper.rotation": [[0,0],[0.4,-110],[0.6,-130],[0.7,-30],[1.0,0]],
+        "arm_r_fore.rotation":  [[0,0],[0.4, -70],[0.6, -50],[0.7, 20],[1.0,0]]
+    }}
+  }
 }
 ```
 
 ---
 
-## 4. AI 素材生成 Prompt 模板（v0.0.6 起标准化）
+## 3.5. atlas.json 几何描述格式
 
-每个单位生成 **6-9 张 PNG**（一图层一张，**真透明背景**）。统一格式：
+> 一张 atlas.png（1024×1024，贴身留白布局）通过一份 atlas.json 切成 12 个部件。runtime（SkeletalUnitRig）用 AtlasTexture region 直接复用同一 image resource，不需要导出 12 个文件。
 
+```jsonc
+{
+  "atlas_id": "h1_squire_v2",
+  "image": "art/units_skeletal/human/h1_squire/atlas.png",   // 1024×1024 PNG
+  "image_size": [1024, 1024],
+  "bg_color_keyout": [255, 255, 255],     // runtime 抠白底转 alpha
+  "bg_threshold": 240,                     // 与 keyout_white.py 一致
+
+  /* 12 部件几何信息。bbox = atlas 像素坐标内的 [x, y, w, h]
+     pivot = bbox 内的相对像素 [px, py]（旋转中心，相对 bbox 左上角）
+     joint_to_parent = 与父关节连接的相对像素，即子关节 anchor 相对父 sprite 的 pivot 偏移
+     这三项让 runtime 可以重建 §3.2 的 anchor/pivot 关系，但素材作者只需关心 atlas 内坐标。 */
+  "parts": {
+    "torso_upper": {"bbox": [380, 200, 250, 280], "pivot": [125, 200], "z": 0},
+    "head":        {"bbox": [430, 60,  150, 150], "pivot": [ 75, 130], "z": 2,
+                    "joint_to_parent": [125, 35]},
+    "arm_l_upper": {"bbox": [280, 220, 90, 160], "pivot": [ 60,  20], "z": 1,
+                    "joint_to_parent": [ 35,  65]},
+    "arm_l_fore":  {"bbox": [220, 380, 80, 180], "pivot": [ 50,  10], "z": 1,
+                    "joint_to_parent": [ 60, 140]},
+    "arm_r_upper": {"bbox": [640, 220, 90, 160], "pivot": [ 30,  20], "z": -1,
+                    "joint_to_parent": [205, 65]},
+    "arm_r_fore":  {"bbox": [700, 380, 80, 180], "pivot": [ 40,  10], "z": -1,
+                    "joint_to_parent": [ 30, 140]},
+    "pelvis":      {"bbox": [400, 460, 200, 80], "pivot": [100,  20], "z": 0,
+                    "joint_to_parent": [125, 250]},
+    "leg_l_upper": {"bbox": [330, 530, 80, 180], "pivot": [ 50,  20], "z": 1,
+                    "joint_to_parent": [ 30,  60]},
+    "leg_l_lower": {"bbox": [320, 720, 80, 200], "pivot": [ 50,  10], "z": 1,
+                    "joint_to_parent": [ 50, 160]},
+    "leg_r_upper": {"bbox": [580, 530, 80, 180], "pivot": [ 30,  20], "z": -1,
+                    "joint_to_parent": [170, 60]},
+    "leg_r_lower": {"bbox": [600, 720, 80, 200], "pivot": [ 30,  10], "z": -1,
+                    "joint_to_parent": [ 50, 160]},
+    "weapon":      {"bbox": [800, 350, 100, 350], "pivot": [ 50, 320], "z": -2,
+                    "joint_to_parent": [ 40, 170]}
+  }
+}
 ```
-[BASE_STYLE_PREAMBLE]
 
-This is a single body part image of an Iron Pact human <unit_role>:
-- Render only: <part_name>
-- Pose: <pose_for_part>
-- Color: <main_colors>
-- Size: <width>×<height> px
-- Transparent background (RGBA, alpha = 0 outside the part silhouette)
-- Clean 2-3px outline, top-down 45° lit from upper-left
-- No shadow, no ground, no extra effects
+### 3.5.1 工作流：从 atlas.png 到 atlas.json
 
-Style: 2D semi-pixel cartoon, 3-headhigh chibi proportion (heroes 4-headhigh),
-clean readable silhouette, palette restricted to 16 colors per part.
-```
+1. **AI 生成 1 张 atlas.png** —— 见 §4 的 prompt（人形完整 T 姿势 + 武器悬于一侧 + 白底）
+2. **vision LLM 自动推断 bbox** —— 用 `tools/art/atlas_infer.py`（待写）调 vision API "返回每个关节的 [x,y,w,h] bbox"
+3. **人工校验 + 微调 pivot** —— 在 dev 场景里加叠图调试模式，每个 bbox + pivot 用绿框 + 红十字渲染，对照原图肉眼确认
+4. **保存 atlas.json**，放在 `art/units_skeletal/human/{unit_id}/atlas.json`
+5. **runtime 加载**：SkeletalUnitRig 读 atlas.png + atlas.json + rig.json 三个文件，建出 12 个 AtlasTexture，按 rig.json bone 层级挂
 
-### 4.1 Torso 子图（h1_squire 示例）
-
-```
-[BASE_STYLE_PREAMBLE]
-Render only the TORSO + HEAD (no arms, no legs, no weapon) of a young
-Iron Pact human squire knight:
-- Steel pot helmet, half-plate breastplate over chainmail
-- Royal blue waist sash (#4A90E2)
-- Worried/alert young face visible under helmet
-- Color: steel grey #4A5568 + royal blue #4A90E2 + skin #F5DEB3
-- 80×100 px, transparent background
-```
-
-### 4.2 Arm-right 子图
-
-```
-[BASE_STYLE_PREAMBLE]
-Render only ONE RIGHT ARM (shoulder to gloved hand) of an Iron Pact
-human squire, holding nothing (open gloved palm), arm extended slightly
-forward as if ready to grip a sword. Steel-grey gauntlet, leather strap
-at elbow.
-- 30×60 px, transparent background, only the arm in frame
-```
-
-(每个 part 用同一模板填空，避免风格漂移)
+> **关键约定**：rig.json 描述**骨骼/动画**（与角色/兵种**无关**，所有人形共用），atlas.json 描述**美术几何切图**（每个角色一份）。两者通过**同名 bone key**（torso_upper / arm_l_upper / ...）关联。
 
 ---
 
-## 5. 验收清单
+## 4. AI 素材生成 Prompt 模板（v0.0.6 Phase 3 起：单图 atlas）
 
-每个单位生成完毕，必须通过以下 vision QA：
+每个单位生成 **1 张 1024×1024 atlas.png**，包含全部 12 关节于贴身留白布局。
 
-- [ ] 6-9 张 PNG **每张都是真透明背景**（alpha 通道有效，不是白底）
-- [ ] 每张图层**只包含该部件**（torso 不带武器、arm_right 不带 torso）
-- [ ] 6 张拼合后比例自然（不会出现"手臂特别大"或"腿特别短"）
-- [ ] 配色与 §1 该单位描述一致（差 #4A90E2 vs #6A0DAD 必须严格区分）
-- [ ] 普通兵 vs 精英 vs 英雄的尺寸差异肉眼可辨（128 vs 144 vs 192）
-- [ ] 英雄独有图层（aura_glow / cape / banner）渲染成独立 PNG，不画在 torso 上
+### 4.1 通用 Atlas Prompt 模板
+
+```
+A character sprite sheet for a 2D top-down RTS game, single image
+1024×1024 pixels, pure white background (#FFFFFF, no gradient, no shadow,
+no ground).
+
+Render a single character in T-pose / spread pose:
+- Camera: 2.5D top-down at 45 degrees, character body faces lower-right
+  (4-5 o'clock direction), shoulders visible with depth
+- Pose: standing T-pose with arms extended sideways and slightly forward,
+  legs apart at shoulder width, feet rooted, head looking forward
+- The 12 body parts MUST be visually separable with NO part touching
+  another (no overlap between adjacent parts):
+    1. head (with helmet)
+    2. upper torso + chest plate
+    3. pelvis + waist sash (DRAW AS A SEPARATE STRIP between torso and legs)
+    4-5. left+right upper arms (shoulder to elbow, EACH STRAIGHT OUT)
+    6-7. left+right forearms (elbow to gloved hand) — DRAW BELOW their
+         upper arms, WITH a visible gap at the elbow
+    8-9. left+right thighs (hip to knee) — DRAW STRAIGHT DOWN with a
+         visible gap at the knee
+    10-11. left+right shins+boots (knee to foot)
+    12. weapon (sword) — DRAW SEPARATELY to one side of the character,
+        floating, NOT in the hand
+
+Style: clean cartoon vector art, 2-3px black outlines, flat colors, soft
+upper-left lighting, restricted 16-color palette, semi-pixel chibi
+proportion (3 head-high body).
+
+Character: {CHARACTER_DESCRIPTION_FOR_THIS_UNIT}
+
+Critical: each body part must have at least 4-8 pixels of pure white
+space around it so that an automatic bounding-box extractor can
+isolate it. NO color bleeding between adjacent parts.
+```
+
+### 4.2 H1 Squire 填空示例
+
+```
+{CHARACTER_DESCRIPTION_FOR_THIS_UNIT} = "young human squire knight of the
+Iron Pact: steel pot helmet covering top half of head, alert young face
+visible at chin level, half-plate breastplate over chainmail (steel
+grey #4A5568), royal blue waist sash (#4A90E2), grey gauntlet gloves,
+steel-grey greaves, brown leather boots. The weapon is a one-handed
+straight knight's longsword with a leather-wrapped grip and a simple
+crossguard."
+```
+
+### 4.3 已知风险 / 缓解
+
+| 风险 | 缓解 |
+|---|---|
+| Gemini 不严格按"分离布局" → 部件重叠/连体 | 多次重生 + 选最佳；缓解仍然不够 → §4.4 网格 prompt fallback |
+| 风格不一致（手臂卡通、头部写实） | atlas 单 prompt 一次生成 → 风格自然一致（vs 12 次独立生成） |
+| 武器位置/握法不对 | prompt 明确"武器单独画在角色一侧，不在手中"，runtime 用 weapon bone 自己拼上去 |
+| 颜色边界识别困难 | 部件间留白 4-8 px、单光源、纯白底 → vision LLM 与传统 cv（floodfill）都能切 |
+
+### 4.4 网格 prompt fallback（如果贴身布局不行）
+
+如果连续 3 次贴身布局都出现部件粘连无法切割，回退到 4×3 网格：每个 cell 256×340，里面画一个部件，prompt 列明"row1: head | torso | pelvis | weapon, row2: ...". atlas.json 的 bbox 直接用网格坐标。
+
+---
+
+## 5. 验收清单（v0.0.6 Phase 3）
+
+### 5.1 atlas.png 生成验收
+
+- [ ] 1024×1024 PNG，纯白底（边角像素 RGB ≥ 240）
+- [ ] 12 个关节肉眼可分（vision LLM analyze 能正确点名 12 个部件）
+- [ ] 部件间至少 4 px 白色间隙（无颜色粘连）
+- [ ] 朝向正确：角色面朝右下，肩膀有深度
+- [ ] 配色与 §1 该单位描述一致
+- [ ] 武器单独画在一侧（不在手里）
+
+### 5.2 atlas.json 生成验收
+
+- [ ] 12 个 bone key 全部出现且 bbox 落在 image_size 内
+- [ ] dev 场景叠图调试中每个 bbox + pivot 与 atlas.png 视觉对位（误差 ≤ 4 px）
+- [ ] joint_to_parent 反算：父 bone pivot + 子 joint_to_parent ≈ 子 bone 装配位置（手动 sanity check）
+
+### 5.3 runtime 4 动画验收
+
+- [ ] idle / walk / attack / death 各截 1 帧 → vision QA 通过 §3.3 表中"应当看见的动作特征"
+- [ ] facing 镜像（左下朝向）截图 → 武器 + z 顺序自动反转
+- [ ] 与上一版（v0.0.6 PoC，6 骨）对比 → 肘关节 / 膝关节 / 腰部摆动至少有一处肉眼可辨
 
 ---
 
@@ -328,7 +483,7 @@ at elbow.
 
 | 用途 | v0.0.4 sprite_frames | v0.0.6 SkeletalUnitRig |
 |---|---|---|
-| 文件位置 | `art/units/human/h{1..8}_*_{idle,walk,attack,death}_*.png`（80 张） | `art/units_skeletal/human/h{1..8}_*/parts/*.png`（~50 张） |
+| 文件位置 | `art/units/human/h{1..8}_*_{idle,walk,attack,death}_*.png`（80 张） | `art/units_skeletal/human/h{1..8}_*/atlas.png` + `atlas.json`（10 单位 × 2 = 20 文件） |
 | 数据驱动 | UnitData.sprite_frames=null → UnitSpriteLoader.get_sprite_frames | UnitData.rig_id="human_basic_v1" → SkeletalUnitRig |
 | 保留策略 | **保留**作为历史 / 美术对比基线，不再使用 | 新版主用 |
 | 切换方式 | UnitData 加 `render_mode: enum {SPRITE_FRAMES, SKELETAL}`，默认 SKELETAL；老 .tres 显式改为 SPRITE_FRAMES 仍可继续走老路径 | 默认路径 |
