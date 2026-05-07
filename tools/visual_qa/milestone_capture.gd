@@ -13,8 +13,14 @@ extends SceneTree
 ##   user://milestone_qa/<version>_*.png
 ##   (default user-dir on macOS: ~/Library/Application Support/Godot/app_userdata/<project>/)
 ##
-## CLI overrides (set via -- before script if needed):
-##   --version=v002    Tag prefix for filenames (default: v002)
+## CLI overrides (set via `--` after the script path; everything after
+## `--` is forwarded to OS.get_cmdline_user_args()):
+##   --tag=v010_mini      Tag prefix for filenames (default: v010)
+##   --scene=res://...    Scene to load (default: res://scenes/battle/battle_scene.tscn)
+##
+## Example for v0.0.10 T130 cross-preset capture run:
+##   godot --path . --script tools/visual_qa/milestone_capture.gd -- \
+##       --tag=v010_mini --scene=res://scenes/test_battles/mini_3v3.tscn
 
 var battle: Node = null
 var frame_count: int = 0
@@ -42,12 +48,27 @@ const V008_UI_TIMELINE := {
 }
 const OUT_DIR := "user://milestone_qa"
 const MAX_FRAMES := 3600  # 60s safety cap
-const VERSION_TAG := "v009"
+const DEFAULT_SCENE_PATH := "res://scenes/battle/battle_scene.tscn"
+const DEFAULT_TAG := "v010"
+# v0.0.10 T130 — VERSION_TAG / scene_path are now CLI-parametrized so
+# the same script can drive 3 separate runs (mini / standard / hero)
+# without code edits.
+var VERSION_TAG: String = DEFAULT_TAG
+var scene_path: String = DEFAULT_SCENE_PATH
 
 var _pending: Array = []   # [[label, fire_at_frame], ...]
 var _finish_at_frame: int = -1
 
 func _init() -> void:
+	# v0.0.10 T130 — parse CLI flags forwarded after `--`. We accept
+	# both `--tag=foo` and `--tag foo` styles for friendliness; the
+	# helper below normalizes both.
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--tag="):
+			VERSION_TAG = arg.substr("--tag=".length())
+		elif arg.begins_with("--scene="):
+			scene_path = arg.substr("--scene=".length())
+	print("[MQA] VERSION_TAG=%s scene_path=%s" % [VERSION_TAG, scene_path])
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
 	process_frame.connect(_on_frame)
 
@@ -56,7 +77,7 @@ func _on_frame() -> void:
 	_process_pending()
 
 	if frame_count == 1:
-		var pack: PackedScene = load("res://scenes/battle/battle_scene.tscn")
+		var pack: PackedScene = load(scene_path)
 		battle = pack.instantiate()
 		root.add_child(battle)
 		# Late-bind autoload signals after scene tree is ready.

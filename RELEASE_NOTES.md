@@ -11,6 +11,167 @@
 
 ---
 
+## v0.0.10 — 三张测试关 + Squad Preset 系统
+
+**交付日期**：2026-05-07
+**对应里程碑**：M1 T130（Quality Gate 第一刀，给玩家盲测准备素材）
+**Git HEAD**：（待 commit 回填）
+
+---
+
+### 1. 这次新增了什么功能模块？
+
+**核心：从"一张默认战"升级到"三种规模选择"。** 此前 MainMenu 只有一个 Start Game 按钮，唯一的 5v5 默认战不足以摸清不同规模下的手感（小规模快感 vs 大规模混乱 vs 中规模平衡）。本版本把三张测试关固化为正式入口，并把"squad layout"从硬编码 export 提升为可重用的 preset 系统。
+
+#### 模块 A — `SQUAD_PRESETS` 配置中心
+
+`scripts/battle/battle_scene.gd` 新增 const 字典 `SQUAD_PRESETS`，三个 key（MINI / STANDARD / HERO）每个完整描述一场战斗：
+
+```gdscript
+{
+    "battle_label":   String,           # "Mini Skirmish · 3v3" 等
+    "friendly_squad": Array[Dict],      # [{data_path, offset}, ...]
+    "enemy_squad":    Array[Dict],
+    "friendly_anchor": Vector2,
+    "enemy_anchor":    Vector2,
+}
+```
+
+**为什么用 const dict 而不是 .tres？** 拓展性 vs 工程便利的取舍：squad 层只是 (unit_id, offset) 二元组，纯文本可读 + 一处 diff 即可看清整场战斗组成；写成 .tres 反而要追多个 typed Resource 字段，且 v1.0 之前都不会有非工程师改这些数字。等关卡设计师真正进项目（v1.x+），再迁到 .tres / JSON。
+
+**三关编排**：
+- **MINI 3v3**：Knight + Squire + Longbow vs Squire + Squire + Longbow，纯近战 + 远程，预期 ~10s 速战，新手向
+- **STANDARD 5v5**：保持原 5v5 编队（Tank / Melee / Ranged / Support / Flying vs 2 Melee / Sorceress / Archer / Catapult），覆盖全部 4×4 attack-armor 组合，**回归基线**
+- **HERO 8v8**：双方各加 Captain 精英 + 第二支援 + 第二攻城，加宽 anchor 防止生成时挤压；压力测试 16 单位 boids + Auto-Cast + 结算 stats 聚合
+
+#### 模块 B — `preset_id` 解析 + Inherited Scenes
+
+BattleScene 新增 `@export var preset_id: String = ""`。`_ready` 早期调 `_apply_squad_preset()`：
+
+- 空 → no-op，保留 @export 默认值（legacy 向后兼容）
+- 命中 SQUAD_PRESETS → 覆盖 `friendly_squad / enemy_squad / friendly_anchor / enemy_anchor / battle_label`，并 `call_deferred` 把 `battle_label` 写入 HUD HintLabel
+- 未知 id → `push_warning` + 保留 @export 默认（防御打字错误，不崩溃 production）
+
+**typed Array 陷阱**：`Array.duplicate()` 返回 plain Array，不能直接赋给 `Array[Dictionary]` 字段。新增 helper `_typed_squad(raw: Array) -> Array[Dictionary]`，逐项 cast + 每个 dict duplicate（防 const 共享 ref，未来如果有 setup 代码 mutate squad 不会污染下次进关）。
+
+**3 张 inherited scene** 极简 6 行：
+```
+[gd_scene load_steps=2 format=3 uid="..."]
+[ext_resource type="PackedScene" uid="uid://bb5uhmbif6aei" path="res://scenes/battle/battle_scene.tscn" id="1"]
+[node name="BattleScene" instance=ExtResource("1")]
+preset_id = "MINI"
+```
+
+只 override 一个字段，新增/调整 preset 不用改 .tscn，纯改 const dict。
+
+#### 模块 C — MainMenu 重做：3 进关 + Quit
+
+`scripts/ui/main_menu.gd` 把单 `Start Game` 按钮拆成 3 个：
+- `Mini Skirmish · 3v3` → `res://scenes/test_battles/mini_3v3.tscn`
+- `Standard Battle · 5v5` → `res://scenes/test_battles/standard_5v5.tscn`
+- `Hero Engagement · 8v8` → `res://scenes/test_battles/hero_8v8.tscn`
+
+`.tscn` 里同步：MiniButton / StandardButton / HeroButton + QuitButton 4 颗 320×56，font 22。
+
+**封装**：3 个按钮回调走同一个 `_launch_battle(scene_path, label)` 私有方法，未来加第 4 关或 hero 关变难度选项只需 1 行。
+
+#### 模块 D — milestone_capture CLI 参数化
+
+`tools/visual_qa/milestone_capture.gd` 把 `const VERSION_TAG / scene_path` 改成 `var`，从 `OS.get_cmdline_user_args()` 读 `--tag=` / `--scene=`：
+
+```bash
+godot --path . --script tools/visual_qa/milestone_capture.gd -- \
+    --tag=v010_mini --scene=res://scenes/test_battles/mini_3v3.tscn
+```
+
+意味着同一脚本现在能驱动 3 次连跑，每次输出独立 prefix（`v010_mini_*` / `v010_standard_*` / `v010_hero_*`），便于 v0.x.x 跨版本横向对比。
+
+---
+
+### 2. 新增了哪些资源（数据/资产/文档）？
+
+**新代码**：
+- `scenes/test_battles/mini_3v3.tscn` — 6 行 inherited scene
+- `scenes/test_battles/standard_5v5.tscn` — 6 行
+- `scenes/test_battles/hero_8v8.tscn` — 6 行
+
+**改动现有代码**：
+- `scripts/battle/battle_scene.gd` — +SQUAD_PRESETS const dict (~100 行) / +preset_id @export / +_apply_squad_preset / +_apply_battle_label_to_hud / +_typed_squad / +@onready _hint_label
+- `scripts/ui/main_menu.gd` — 重写为 3 进关 + 共享 `_launch_battle`
+- `scenes/ui/main_menu.tscn` — 拆 1 个 Start 为 3 个 preset 按钮
+- `tools/visual_qa/milestone_capture.gd` — VERSION_TAG/scene_path 参数化 + CLI 解析
+
+**新单测（8 个 case）**：
+- `tests/unit/test_squad_presets.gd`：
+  - 三关存在（MINI / STANDARD / HERO）
+  - MINI 3v3 / STANDARD 5v5 / HERO 8v8 单位数正确
+  - 每关 battle_label 非空
+  - 每个 unit data_path 都对应真实存在的 .tres（catdata typo 防护）
+  - friendly/enemy anchor X 对称、Y 相同
+  - preset id 全 UPPERCASE（风格一致性）
+
+**测试基线**：v0.0.9 的 394 → v0.0.10 的 **402 全过、连跑 3 次稳定**（baseline 394 + 8 新单测）。
+
+**验收图**（`build/milestone_qa/v010_*.png`，gitignored）：
+- v010_mini_*.png — 15 张（select_unit / 4 速档 / pause / resume / timeline 3 张 / battle_end fade+panel+steady / final）
+- v010_standard_*.png — 17 张（同上 + 多 1 张 splash + ranged 战斗事件）
+- v010_hero_*.png — 18 张（含 timeline_f0720 = 12s 时大场面）
+- **总 50 张**（其中 3 张胜利结算面板 + 3 张 HUD HintLabel 真机视觉）
+
+**Vision QA 抽验**（`gemini-2.5-flash`）：
+- `v010_mini_battle_end_victory_steady.png` → 模型完整读出：Duration 7s / Survivors 3/3 / Casualties 0/3 / Kills 3 / Damage Dealt 603 / Damage Taken 374 ✅
+- `v010_hero_battle_end_victory_steady.png` → Duration 9s / Survivors 4/8 / Casualties 4/8 / Kills 8 / Damage Dealt 2096 / Damage Taken 1364 ✅（HERO 关双方重创，符合编排意图）
+- `v010_standard_timeline_f0030.png` → HintLabel 显示 "Standard Battle · 5v5" ✅（preset_id → battle_label → HUD 全链路打通）
+
+---
+
+### 3. 当前版本你能做什么操作？
+
+启动游戏后：
+
+| 操作 | 效果 |
+|---|---|
+| 主菜单点 `Mini Skirmish · 3v3` | 进 mini_3v3 关，3v3 速战，HUD 底部显示 "Mini Skirmish · 3v3" |
+| 主菜单点 `Standard Battle · 5v5` | 进 standard_5v5（即原默认战），HUD 显示 "Standard Battle · 5v5" |
+| 主菜单点 `Hero Engagement · 8v8` | 进 hero_8v8 大场面，HUD 显示 "Hero Engagement · 8v8" |
+| 任一关战斗结束 | v0.0.9 BattleResultPanel 弹出 6 项 stats，**按规模数据自适应**（hero 关 dmg 上千） |
+| 关内点 Restart | 重开同一关（reload_current_scene） |
+| 关内点 Back to Menu | 回主菜单，可重新选规模 |
+| ESC | 同 Back to Menu |
+| 主菜单 Quit | 退出游戏 |
+
+**实测时长**（v010 capture run，无人为干预 4× 加速）：
+- Mini 3v3：~7s（friendly_kills=3, deaths=0）
+- Standard 5v5：~7s（friendly_kills=5, deaths=1）
+- Hero 8v8：~9s（friendly_kills=8, deaths=4）
+
+---
+
+### 4. 哪些是临时占位、未来要替换？
+
+- **关卡内容深度**：每关只有 squad layout 差异，**没有地形差异**（terrain 全是 grass）/ **没有目标差异**（全是 last-faction-standing）/ **没有 buff/debuff 起手**（双方都是干净状态）—— 真正的"测试关"应该有 ① 地形（高地射程加成 / 河流减速）② 目标（保护单位 / 限时 / 计分）③ 起手 buff（受伤 / 增益）；这些等地形系统 / mission system / 战役关卡线起来后做
+- **难度分级**：MINI 不一定比 HERO 简单 ——3v3 任一阵亡都是 33% 战力损失；HERO 8v8 容错率反而高。当前没做"难度数值缩放"（敌方加血/加伤），只是单位数量差。等 T131 玩家盲测反馈再调
+- **MainMenu 视觉**：依然是 ColorRect 背景 + 等宽按钮，无美术。等 v1.x UI 美术做完整重做
+- **关卡选择记忆**：玩家关掉游戏后下次启动**不记得**上次选的是哪关；等 settings 框架做用户偏好保存
+- **关卡解锁**：3 关都直接可玩，没有 progression。最终游戏会要求按顺序解锁
+- **i18n**：HUD 上 "Mini Skirmish · 3v3" 等仍是英文 + 拼音/汉字混排（"Mini" / "Standard" / "Hero"），等 i18n 框架翻译
+- **预设 id 字符串**：靠裸字符串比对，没有枚举保护。一个 typo（"MINI " 多空格 / "Mini" 大小写）会走 fallback path。未来加 `enum PresetId {MINI, STANDARD, HERO}` + map 到字符串
+- **anchor X 对称性**：单测要求 friendly_anchor.x == -enemy_anchor.x。未来如果做"攻防不对称"（攻方 80%、守方 20% 战场份额）这条断言要重写
+
+---
+
+### 5. 下一个版本计划做什么？
+
+候选（按 ROI 排序，待用户决定）：
+
+1. **T131 战斗手感调优** —— 用 v0.0.10 的 3 张关做盲测、记录"哪一关最有趣 / 哪关最沮丧"，迭代单位数值。**这是 M1 Quality Gate 的核心**，~5-10 轮迭代
+2. **T140 选中单位轮廓发光** —— 强化 v0.0.8 的选中视觉，~0.5 天
+3. **HUD 顶栏重构** —— v0.0.7~10 累加的 HUD 是各自挂上去的；统一成 HudTopBar 类，~0.5 天
+4. **Accessibility — reduce shake/flash** —— MainMenu 加 settings，~2 小时
+5. **战利品/经验 hook**（T122 续集）—— 结算面板加 "Gold +X / XP +Y"，等 T104 经济线接通
+
+---
+
 ## v0.0.9 — 战斗结算面板 + 战斗统计
 
 **交付日期**：2026-05-07

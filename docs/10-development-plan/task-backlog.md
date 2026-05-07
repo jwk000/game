@@ -58,9 +58,10 @@
 | T121 战术指令面板 | ⏸️ | - | 依赖 T120 |
 | T122 战斗结算界面 | ✅ | v0.0.9 | BattleResultPanel + 6 stats + EventBus 自动驱动 + 11 单测 |
 | T123 暂停 + 慢放系统 | ✅ | v0.0.8 | TimeManager (0/0.5/1/2/4×) + SpeedPanel + 28 单测 |
-| T130-T132 Quality Gate | ⏸️ | - | 测试关 + 调优 + 验收 |
+| T130 三张测试关 | ✅ | v0.0.10 | SQUAD_PRESETS + 3 inherited .tscn + MainMenu 重做 + 8 单测 |
+| T131-T132 Quality Gate | ⏸️ | - | 调优 + 验收（依赖 T130 玩家盲测） |
 
-**测试覆盖**：394 GUT 单元测试通过（v0.0.9）。
+**测试覆盖**：402 GUT 单元测试通过（v0.0.10）。
 
 **已交付版本**：
 - v0.0.1（commit `69556e7`）：M0 完整 + M1 部分（寻路 + 数据 + APK + 真机）
@@ -69,6 +70,7 @@
 - v0.0.7（commit `7072223`）：T113-A 战斗手感三件套（CameraShake + 击中闪红 + 4 阶段尸体停留）+ 12 单测
 - v0.0.8（commit `66aab66`）：T120 单位选中信息面板 + T123 暂停慢放系统（4 档速度 + SpeedPanel）+ 47 新单测
 - v0.0.9（commit `bd8f7cb`）：T122 战斗结算面板（BattleResultPanel + 6 项 stats + 11 新单测）
+- v0.0.10（commit `pending`）：T130 三张测试关（SQUAD_PRESETS + 3 inherited .tscn + MainMenu 3 进关 + 8 新单测）
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 
@@ -448,14 +450,20 @@ T123  暂停 + 慢放系统 ✅ v0.0.8
 ### M1.4 战斗手感调优 + 测试关
 
 ```
-T130  3 张战斗测试关（小规模/中规模/英雄关）
+T130  3 张战斗测试关（小规模/中规模/英雄关）✅ v0.0.10
   Owner:    Gameplay Designer
   Inputs:   全部 M1 系统
-  Outputs:  scenes/test_battles/ × 3
+  Outputs:  scripts/battle/battle_scene.gd 加 SQUAD_PRESETS const dict + preset_id @export
+            scenes/test_battles/{mini_3v3,standard_5v5,hero_8v8}.tscn（3 个 inherited scene）
+            scripts/ui/main_menu.gd + scenes/ui/main_menu.tscn 改成 3 进关入口
+            tools/visual_qa/milestone_capture.gd 加 --tag/--scene CLI 参数
+            tests/unit/test_squad_presets.gd（8 case）
   Depends:  T101 - T123
-  Effort:   8-12 小时
+  Effort:   8-12 小时（实际 ~4 小时）
   Skills:   []
   Category: unspecified-low
+  Notes:    地形/目标/起手 buff 等真正"测试关 design diff"留待地形/mission 系统起来后；
+            当前 3 关仅 squad layout 差异，足以支撑 T131 玩家盲测节奏对比
 
 T131  战斗手感调优（10+ 轮迭代）
   Owner:    Gameplay Designer + 你（监理）
