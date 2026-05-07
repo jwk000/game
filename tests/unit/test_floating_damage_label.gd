@@ -151,3 +151,95 @@ func test_tunable_constants_locked():
 		"normal/big threshold matches v0.0.3 unit kit damage spread")
 	assert_eq(int(LabelScript.TIER_BIG_MAX), 79,
 		"big/major threshold puts catapult/sorceress crits in major")
+
+
+# ─── Spawn Jitter (v0.0.18 T120-G) ───────────────────────────────────
+
+
+func test_jitter_x_within_horizontal_range():
+	# Sample 200 jitter draws with a seeded RNG; every X must land
+	# inside [-15, 15]. A regression that scaled up to e.g. ±50 would
+	# scatter labels off-unit and surface here.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	for i in range(200):
+		var off: Vector2 = LabelScript.compute_spawn_jitter(rng)
+		assert_true(off.x >= -15.0 - 0.001,
+			"jitter x must not exceed -15 lower bound (got %.3f)" % off.x)
+		assert_true(off.x <= 15.0 + 0.001,
+			"jitter x must not exceed +15 upper bound (got %.3f)" % off.x)
+
+
+func test_jitter_y_only_negative_or_zero():
+	# Y jitter biased to non-positive so consecutive labels never
+	# start below head height.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	for i in range(200):
+		var off: Vector2 = LabelScript.compute_spawn_jitter(rng)
+		assert_true(off.y <= 0.0 + 0.001,
+			"jitter y must be <= 0 (got %.3f)" % off.y)
+		assert_true(off.y >= -10.0 - 0.001,
+			"jitter y must not exceed -10 lower bound (got %.3f)" % off.y)
+
+
+func test_jitter_seeded_rng_is_deterministic():
+	# Same seed -> same sequence. Locks the determinism contract for
+	# replay/recording features later (M3 demo recording can't have
+	# different label positions on replay).
+	var rng_a := RandomNumberGenerator.new()
+	rng_a.seed = 12345
+	var rng_b := RandomNumberGenerator.new()
+	rng_b.seed = 12345
+	for i in range(20):
+		var a: Vector2 = LabelScript.compute_spawn_jitter(rng_a)
+		var b: Vector2 = LabelScript.compute_spawn_jitter(rng_b)
+		assert_almost_eq(a.x, b.x, 0.0001,
+			"same-seed RNG must produce same x at iteration %d" % i)
+		assert_almost_eq(a.y, b.y, 0.0001,
+			"same-seed RNG must produce same y at iteration %d" % i)
+
+
+func test_jitter_distinct_seeds_diverge():
+	# Different seeds should produce different sequences with high
+	# probability — guards against a regression that ignores the
+	# passed RNG and falls through to the global one.
+	var rng_a := RandomNumberGenerator.new()
+	rng_a.seed = 1
+	var rng_b := RandomNumberGenerator.new()
+	rng_b.seed = 2
+	var differences: int = 0
+	for i in range(20):
+		var a: Vector2 = LabelScript.compute_spawn_jitter(rng_a)
+		var b: Vector2 = LabelScript.compute_spawn_jitter(rng_b)
+		if not is_equal_approx(a.x, b.x):
+			differences += 1
+	assert_gt(differences, 15,
+		"distinct seeds must diverge at least 75%% of samples (got %d/20)"
+		% differences)
+
+
+func test_jitter_null_rng_returns_in_range():
+	# Production callers pass null — falls through to global randf,
+	# which still must respect the bounds.
+	for i in range(200):
+		var off: Vector2 = LabelScript.compute_spawn_jitter(null)
+		assert_true(
+			off.x >= -15.0 - 0.001 and off.x <= 15.0 + 0.001,
+			"null-RNG x in range (got %.3f)" % off.x
+		)
+		assert_true(
+			off.y >= -10.0 - 0.001 and off.y <= 0.0 + 0.001,
+			"null-RNG y in range (got %.3f)" % off.y
+		)
+
+
+func test_jitter_constants_locked():
+	assert_almost_eq(
+		float(LabelScript.JITTER_HORIZONTAL_PX), 15.0, 0.001,
+		"horizontal jitter half-range is 15px"
+	)
+	assert_almost_eq(
+		float(LabelScript.JITTER_VERTICAL_MAX_PX), 10.0, 0.001,
+		"vertical jitter max is 10px (negative-bias only)"
+	)
