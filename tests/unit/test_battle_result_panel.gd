@@ -58,6 +58,25 @@ func _sample_stats() -> Dictionary:
 	}
 
 
+func _sample_mvp() -> Dictionary:
+	# Mirrors what BattleMvpScorer.pick_mvp returns. Uses unit_id
+	# "h5_silver_knight" so the avatar resolver can find a real
+	# resource (art/units/human/h5_silver_knight_idle.png ships in
+	# v0.0.3 art set).
+	return {
+		"instance_id": "@SilverKnight@123",
+		"unit_id": "h5_silver_knight",
+		"display_name": "Silver Knight",
+		"race": int(GameEnums.Race.HUMAN),
+		"faction": int(GameEnums.Faction.FRIENDLY),
+		"kills": 3,
+		"dmg_dealt": 240,
+		"dmg_taken": 80,
+		"alive": true,
+		"score": 564.0,  # 3×100 + 240 + 80×0.3
+	}
+
+
 # ─── Construction ────────────────────────────────────────────────────────────
 
 func test_panel_starts_hidden():
@@ -229,3 +248,95 @@ func test_hide_panel_resets_visibility():
 	p.hide_panel()
 	assert_false(p.visible, "panel must hide after hide_panel()")
 	assert_false(p.is_shown(), "is_shown() must report false after hide")
+
+
+# ─── MVP Row (v0.0.14 T122-C) ────────────────────────────────────────────────
+
+func test_mvp_row_hidden_when_stats_have_no_mvp_key():
+	# Pre-v0.0.14 stats payloads (or test fixtures) won't carry "mvp"
+	# at all. Panel must still render the rest of the grid + hide the
+	# MVP row gracefully — no orphan "MVP" tag with empty name.
+	var p := _make_panel()
+	p.show_result("victory", _sample_stats())
+	var disp: Dictionary = p.get_mvp_display()
+	assert_false(bool(disp["visible"]),
+		"MVP row must hide when stats has no 'mvp' key")
+	assert_eq(String(disp["name"]), "",
+		"name label must be cleared when no MVP")
+
+
+func test_mvp_row_hidden_when_mvp_is_empty_dict():
+	# BattleMvpScorer.pick_mvp returns {} when no candidate qualifies
+	# (all-zero contribution, or empty input). Panel must respect that.
+	var p := _make_panel()
+	var stats: Dictionary = _sample_stats()
+	stats["mvp"] = {}
+	p.show_result("victory", stats)
+	var disp: Dictionary = p.get_mvp_display()
+	assert_false(bool(disp["visible"]),
+		"empty mvp dict must hide the row, same as missing key")
+
+
+func test_mvp_row_shows_name_and_microline_when_populated():
+	var p := _make_panel()
+	var stats: Dictionary = _sample_stats()
+	stats["mvp"] = _sample_mvp()
+	p.show_result("victory", stats)
+	var disp: Dictionary = p.get_mvp_display()
+	assert_true(bool(disp["visible"]),
+		"MVP row must become visible when mvp dict is populated")
+	assert_eq(String(disp["name"]), "Silver Knight",
+		"name label should mirror mvp.display_name")
+	assert_eq(String(disp["microline"]), "K 3 · D 240 · T 80",
+		"microline should match BattleMvpScorer format")
+
+
+func test_mvp_row_avatar_resolves_for_known_unit_id():
+	# h5_silver_knight_idle.png ships in v0.0.3 art set; the avatar
+	# texture resolver should find it and the avatar slot should be
+	# non-empty. (If art ever moves, this test correctly fails — at
+	# which point either the resolver path or the test fixture needs
+	# updating.)
+	var p := _make_panel()
+	var stats: Dictionary = _sample_stats()
+	stats["mvp"] = _sample_mvp()
+	p.show_result("victory", stats)
+	var disp: Dictionary = p.get_mvp_display()
+	assert_true(bool(disp["has_avatar"]),
+		"avatar should resolve for h2_silver_knight (v0.0.3 idle frame 0)")
+
+
+func test_mvp_row_avatar_falls_back_to_null_for_unknown_unit():
+	# Unknown unit_id → resolver returns null → avatar texture stays
+	# null. Row still shows (we have name+microline) so the player
+	# isn't deprived of MVP info just because the artwork didn't load.
+	var p := _make_panel()
+	var stats: Dictionary = _sample_stats()
+	var mvp := _sample_mvp()
+	mvp["unit_id"] = "h99_does_not_exist"
+	stats["mvp"] = mvp
+	p.show_result("victory", stats)
+	var disp: Dictionary = p.get_mvp_display()
+	assert_true(bool(disp["visible"]),
+		"row stays visible even if avatar fails to resolve")
+	assert_false(bool(disp["has_avatar"]),
+		"avatar slot must be empty (null texture) for unknown unit_id")
+
+
+func test_mvp_row_repopulate_replaces_prior_content():
+	# Calling show_result twice should fully replace the MVP row
+	# content the second time, including reverting visibility if the
+	# new stats don't have a MVP.
+	var p := _make_panel()
+	var stats_with_mvp: Dictionary = _sample_stats()
+	stats_with_mvp["mvp"] = _sample_mvp()
+	p.show_result("victory", stats_with_mvp)
+	assert_true(bool(p.get_mvp_display()["visible"]),
+		"precondition: first call shows MVP")
+	# Second call without MVP — row should hide.
+	p.show_result("defeat", _sample_stats())
+	var disp: Dictionary = p.get_mvp_display()
+	assert_false(bool(disp["visible"]),
+		"second call without mvp must hide the row again")
+	assert_eq(String(disp["name"]), "",
+		"name must be cleared on hide")
