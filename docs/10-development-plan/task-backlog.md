@@ -74,7 +74,7 @@
 - v0.0.9（commit `bd8f7cb`）：T122 战斗结算面板（BattleResultPanel + 6 项 stats + 11 新单测）
 - v0.0.10（commit `7ec7fec`）：T130 三张测试关（SQUAD_PRESETS + 3 inherited .tscn + MainMenu 3 进关 + 8 新单测）
 - v0.0.11（commit `211a803`）：T120-B HUD 顶栏 kills+duration（BattleHudTopBar + KillsLabel + DurationLabel + 13 新单测 + v0.0.9 StatusLabel 残值 bug fix）
-- v0.0.12（commit 待回填）：T122-B 战斗结算面板分阵营详情列（header row + 5 dual formatter + 单边独立降级 "—" + 2 新单测）
+- v0.0.12（commit `af587cb`）：T122-B 战斗结算面板分阵营详情列（header row + 5 dual formatter + 单边独立降级 "—" + 2 新单测）
 
 ### 已知外部 blocker（持续观察，未阻塞当前推进）
 
