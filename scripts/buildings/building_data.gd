@@ -132,6 +132,16 @@ func get_required_hold_level_at(level: int) -> int:
 	return _get_packed_int(requires_hold_level_per_level, level)
 
 
+## Storage capacity for gold provided at the given level (0 if not a storage building).
+func get_storage_capacity_gold_at(level: int) -> int:
+	return _get_packed_int(storage_capacity_gold_per_level, level)
+
+
+## Storage capacity for wood provided at the given level (0 if not a storage building).
+func get_storage_capacity_wood_at(level: int) -> int:
+	return _get_packed_int(storage_capacity_wood_per_level, level)
+
+
 func _get_packed_int(arr: PackedInt32Array, level: int) -> int:
 	if arr.is_empty():
 		return 0
