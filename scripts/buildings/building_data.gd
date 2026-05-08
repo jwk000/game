@@ -32,7 +32,24 @@ enum Category {
 # ─── Tier & Hold Requirements ────────────────────────────────────────────────
 @export_group("Requirements")
 ## What Hold (城堡) level is required to construct/upgrade to this level.
+## Used at upgrade time per-level (see get_required_hold_level_at).
 @export_range(1, 8, 1) var requires_hold_level: int = 1
+## Hold level required to UNLOCK this building in the build menu (M2 T200).
+## Different from `requires_hold_level` which gates upgrades. unlock=1 means
+## available from start; unlock=3 means hidden until Hold reaches Lv3.
+@export_range(1, 8, 1) var unlock_at_hold_level: int = 1
+## Per-level Hold level requirement override (M2 T200). Index 0 = level 1.
+## If empty, fallback to `requires_hold_level` for all levels.
+@export var requires_hold_level_per_level: PackedInt32Array = PackedInt32Array()
+## How many copies of this building can exist on the base camp at once.
+## 1 = unique (HQ, Lab, HeroAltar). >1 = repeatable (Farm, Goldmine, Barracks).
+## 0 = unlimited (reserved for v1.5+ tower spam).
+@export_range(0, 16, 1) var max_instances: int = 1
+## Slot category used by BaseCampLayout placement logic. Buildings sharing
+## a slot id contend for the same predefined plots on the 8x8 grid.
+## Free-form string; conventional values: "core", "production", "military",
+## "research", "shrine", "utility".
+@export var slot_id: StringName = &"utility"
 ## Other buildings that must exist before this one can be built.
 @export var prerequisites: Array[Resource] = []  # Array[BuildingData]
 
@@ -108,6 +125,13 @@ func get_wood_per_minute_at(level: int) -> float:
 	return _get_packed_float(wood_per_minute_per_level, level)
 
 
+## Per-level Hold level requirement (M2 T200). Falls back to scalar field.
+func get_required_hold_level_at(level: int) -> int:
+	if requires_hold_level_per_level.is_empty():
+		return requires_hold_level
+	return _get_packed_int(requires_hold_level_per_level, level)
+
+
 func _get_packed_int(arr: PackedInt32Array, level: int) -> int:
 	if arr.is_empty():
 		return 0
@@ -130,10 +154,22 @@ func validate() -> Array[String]:
 		errs.append("max_level must be >= 1")
 	if cost_gold_per_level.size() < max_level:
 		errs.append("cost_gold_per_level needs %d entries, has %d" % [max_level, cost_gold_per_level.size()])
+	if cost_wood_per_level.size() < max_level:
+		errs.append("cost_wood_per_level needs %d entries, has %d" % [max_level, cost_wood_per_level.size()])
+	if build_time_sec_per_level.size() < max_level:
+		errs.append("build_time_sec_per_level needs %d entries, has %d" % [max_level, build_time_sec_per_level.size()])
+	if max_instances < 0:
+		errs.append("max_instances cannot be negative")
+	if unlock_at_hold_level < 1:
+		errs.append("unlock_at_hold_level must be >= 1")
+	if not requires_hold_level_per_level.is_empty() and requires_hold_level_per_level.size() < max_level:
+		errs.append("requires_hold_level_per_level (when set) needs %d entries, has %d" % [
+			max_level, requires_hold_level_per_level.size()
+		])
 	return errs
 
 
 func _to_string() -> String:
-	return "[BuildingData id=%s cat=%s lvl_max=%d]" % [
-		building_id, Category.keys()[category], max_level,
+	return "[BuildingData id=%s cat=%s lvl_max=%d max_inst=%d slot=%s]" % [
+		building_id, Category.keys()[category], max_level, max_instances, slot_id,
 	]

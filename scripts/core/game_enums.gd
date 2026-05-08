@@ -112,6 +112,32 @@ enum BuildingTier {
 	T3 = 3,    # Workshop, elite
 }
 
+# ─── M2 Building Stage ───────────────────────────────────────────────────────
+# Runtime lifecycle of a single building instance.
+enum BuildingStage {
+	PLACEHOLDER = 0,   # Empty plot reserved on the grid (M2 not used yet)
+	UNDER_CONSTRUCTION = 1,  # Being built or upgraded; not productive
+	NORMAL = 2,        # Operational; producing/training/researching
+	DAMAGED = 3,       # PvP-only (M2 placeholder, not used in v1.0)
+}
+
+# ─── M2 Upkeep Tier ──────────────────────────────────────────────────────────
+# Food pressure tiers per Warcraft 3 model.
+# Thresholds match docs/02-base-camp/README.md §2.4.
+enum UpkeepTier {
+	NONE = 0,      # population <= 50 of cap → 100% gold income
+	LOW = 1,       # population in (50, 80] of cap → 75% gold income (-25%)
+	HIGH = 2,      # population > 80 of cap → 50% gold income (-50%)
+}
+
+# ─── M2 Queue Type ───────────────────────────────────────────────────────────
+# Identifier for which queue is being referenced (slot unlocks, UI, save).
+enum QueueType {
+	CONSTRUCTION = 0,  # Build/upgrade queue (1→3 slots, unlocks via Hold)
+	TRAINING = 1,      # Per-barracks training queue (capacity = barracks_lvl * 2)
+	RESEARCH = 2,      # Lab research queue (1 slot in M2)
+}
+
 # ─── Terrain Type ────────────────────────────────────────────────────────────
 # Reference: docs/05-field-map/README.md §5.1
 # Determines movement speed multiplier and walkability per move_type.

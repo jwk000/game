@@ -43,6 +43,39 @@ signal building_destroyed(building_id: String)
 signal production_started(building_id: String, item_id: String)
 signal production_completed(building_id: String, item_id: String)
 
+# ─── M2 Construction Queue Signals ───────────────────────────────────────────
+## Emitted when a build/upgrade is enqueued (slot reserved, cost deducted).
+signal construction_enqueued(building_id: String, target_level: int, queue_slot: int)
+## Emitted on every tick while a job is active. progress in [0.0, 1.0].
+signal construction_progress(building_id: String, queue_slot: int, progress: float, remaining_sec: float)
+## Emitted when construction finishes (building entered NORMAL stage).
+signal construction_completed(building_id: String, queue_slot: int)
+## Emitted when player cancels a job (50% refund issued).
+signal construction_cancelled(building_id: String, queue_slot: int, refund: Dictionary)
+
+# ─── M2 Training Queue Signals ───────────────────────────────────────────────
+## Emitted when a training order joins a barracks queue.
+signal training_enqueued(barracks_id: String, unit_id: String, queue_index: int)
+## Emitted when a unit finishes training and is added to army roster.
+signal training_completed(barracks_id: String, unit_id: String)
+## Emitted when training cannot start because population cap blocks it.
+## Job is held in queue (not lost); resumes once cap recovers.
+signal training_blocked_by_pop(barracks_id: String, unit_id: String)
+
+# ─── M2 Research Queue Signal ────────────────────────────────────────────────
+signal research_enqueued(tech_id: String)
+
+# ─── M2 Upkeep / Offline / Queue Slot Signals ────────────────────────────────
+## Emitted when food upkeep tier crosses a threshold (50/80 in M2).
+## See GameEnums.UpkeepTier.
+signal upkeep_tier_changed(new_tier: int, old_tier: int)
+## Emitted ONCE on load_game after offline progress is settled.
+## summary keys: gold, wood, food, completed_jobs, capped_resources.
+signal offline_progress_settled(summary: Dictionary)
+## Emitted when a queue slot is unlocked by Hold upgrade.
+## queue_type: see GameEnums.QueueType. new_capacity: total slots after unlock.
+signal queue_slot_unlocked(queue_type: int, new_capacity: int)
+
 # ─── Economy Signals ─────────────────────────────────────────────────────────
 signal resource_changed(resource_type: String, new_amount: int, delta: int)
 signal resource_capped(resource_type: String)
