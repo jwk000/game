@@ -76,6 +76,11 @@ art/**/_logs/
 art/_seedreams/
 art/_references/
 
+# Raw 1024x1024 source PNGs for downscaled placeholder sprites (T220 buildings).
+# The committed *.png inside art/buildings/<race>/ are the 64x64 placeholders;
+# the raw sources live under _raws/ for local re-downscaling and are not shipped.
+art/buildings/**/_raws/
+
 # ─── User-specific ───────────────────────────────────────────────────────────
 local.properties
 .user.cfg
