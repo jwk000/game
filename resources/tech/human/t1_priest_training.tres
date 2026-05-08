@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="TechData" load_steps=2 format=3 uid="uid://t250_2a5527506add"]
+
+[ext_resource type="Script" uid="uid://cgupe1npwfkx8" path="res://scripts/tech/tech_data.gd" id="1_tech_script"]
+
+[resource]
+script = ExtResource("1_tech_script")
+tech_id = &"t1_priest_training"
+display_name = "Priest Training"
+description = "Unlocks Field Priest training at the Arcane Sanctum."
+race = 1
+icon = null
+requires_hold_level = 4
+prerequisite_techs = []
+researched_at = &"research_lab"
+max_level = 1
+cost_gold_per_level = PackedInt32Array(1200)
+cost_wood_per_level = PackedInt32Array(600)
+research_time_sec_per_level = PackedFloat32Array(600)
+effects_per_level = Array[Dictionary]([{"type": "unlock_unit", "unit_id": "h3_field_priest"}])
+metadata/_custom_type_script = "uid://cgupe1npwfkx8"

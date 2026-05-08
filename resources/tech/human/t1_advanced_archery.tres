@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="TechData" load_steps=2 format=3 uid="uid://t250_8e87dd61ca39"]
+
+[ext_resource type="Script" uid="uid://cgupe1npwfkx8" path="res://scripts/tech/tech_data.gd" id="1_tech_script"]
+
+[resource]
+script = ExtResource("1_tech_script")
+tech_id = &"t1_advanced_archery"
+display_name = "Advanced Archery"
+description = "Longbowmen gain +1 attack range."
+race = 1
+icon = null
+requires_hold_level = 4
+prerequisite_techs = []
+researched_at = &"research_lab"
+max_level = 1
+cost_gold_per_level = PackedInt32Array(800)
+cost_wood_per_level = PackedInt32Array(400)
+research_time_sec_per_level = PackedFloat32Array(480)
+effects_per_level = Array[Dictionary]([{"type": "unit_range_flat", "target": "human_archers", "value": 1}])
+metadata/_custom_type_script = "uid://cgupe1npwfkx8"

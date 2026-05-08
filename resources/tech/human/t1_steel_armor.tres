@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="TechData" load_steps=2 format=3 uid="uid://t250_5688d0ccb90b"]
+
+[ext_resource type="Script" uid="uid://cgupe1npwfkx8" path="res://scripts/tech/tech_data.gd" id="1_tech_script"]
+
+[resource]
+script = ExtResource("1_tech_script")
+tech_id = &"t1_steel_armor"
+display_name = "Steel Armor"
+description = "All human infantry gain +2 armor."
+race = 1
+icon = null
+requires_hold_level = 4
+prerequisite_techs = []
+researched_at = &"research_lab"
+max_level = 1
+cost_gold_per_level = PackedInt32Array(700)
+cost_wood_per_level = PackedInt32Array(300)
+research_time_sec_per_level = PackedFloat32Array(420)
+effects_per_level = Array[Dictionary]([{"type": "unit_armor_flat", "target": "human_infantry", "value": 2}])
+metadata/_custom_type_script = "uid://cgupe1npwfkx8"

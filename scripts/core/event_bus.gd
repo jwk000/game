@@ -84,6 +84,9 @@ signal item_purchased(item_id: String, cost: Dictionary)
 # ─── Tech Signals ────────────────────────────────────────────────────────────
 signal tech_research_started(tech_id: String)
 signal tech_researched(tech_id: String)
+## Emitted when player cancels in-progress research (50% refund issued).
+## refund keys: gold/wood (Dictionary).
+signal tech_research_cancelled(tech_id: String, refund: Dictionary)
 signal unit_unlocked(unit_id: String)
 
 # ─── World Map Signals ───────────────────────────────────────────────────────
