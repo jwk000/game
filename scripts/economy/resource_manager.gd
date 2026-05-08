@@ -78,18 +78,24 @@ func _ready() -> void:
 ## Sum of population_provided across all built farms (capped at hard limit).
 func get_population_cap() -> int:
 	var total: int = 0
-	for building_id: String in GameState.buildings.keys():
-		var entry: Dictionary = GameState.buildings[building_id]
+	for slot_key: String in GameState.buildings.keys():
+		var entry: Dictionary = GameState.buildings[slot_key]
+		var building_id: String = String(entry.get("building_id", ""))
 		# Only farms count toward pop cap. Identify by id substring.
 		if not building_id.contains("farm"):
 			continue
+		# Building must be built (NORMAL stage). Per-level bonus uses `level`,
+		# not `stage` — stage is just an enum (UNDER_CONSTRUCTION/NORMAL/...).
 		var stage: int = int(entry.get("stage", 0))
-		if stage <= 0:
+		if stage != GameEnums.BuildingStage.NORMAL:
+			continue
+		var level: int = int(entry.get("level", 0))
+		if level <= 0:
 			continue
 		var bd: BuildingData = _load_building_data(building_id)
 		if bd == null:
 			continue
-		total += bd.get_population_at(stage)
+		total += bd.get_population_at(level)
 	return mini(total, POPULATION_HARD_CAP)
 
 
@@ -141,19 +147,23 @@ func get_capacity(resource_type: String) -> int:
 			# food/mana/special have no capacity in M2 (uncapped).
 			return -1
 
-	for building_id: String in GameState.buildings.keys():
-		var entry: Dictionary = GameState.buildings[building_id]
+	for slot_key: String in GameState.buildings.keys():
+		var entry: Dictionary = GameState.buildings[slot_key]
+		var building_id: String = String(entry.get("building_id", ""))
 		var stage: int = int(entry.get("stage", 0))
-		if stage <= 0:
+		if stage != GameEnums.BuildingStage.NORMAL:
+			continue
+		var level: int = int(entry.get("level", 0))
+		if level <= 0:
 			continue
 		var bd: BuildingData = _load_building_data(building_id)
 		if bd == null:
 			continue
 		match resource_type:
 			KEY_GOLD:
-				total += bd.get_storage_capacity_gold_at(stage)
+				total += bd.get_storage_capacity_gold_at(level)
 			KEY_WOOD:
-				total += bd.get_storage_capacity_wood_at(stage)
+				total += bd.get_storage_capacity_wood_at(level)
 	return total
 
 

@@ -143,9 +143,9 @@ func test_population_cap_zero_when_no_farms() -> void:
 
 
 func test_population_cap_sums_built_farms() -> void:
-	# Two Farm Lv1 (5 pop each) = 10 pop
+	# Farm Lv1 = 5 pop per GDD §2.3
 	GameState.buildings = {
-		"farm_human": {"stage": 1, "construction_progress": 1.0},
+		"farm_1": {"building_id": "farm_human", "level": 1, "stage": GameEnums.BuildingStage.NORMAL},
 	}
 	assert_eq(ResourceManager.get_population_cap(), 5)
 
@@ -153,16 +153,16 @@ func test_population_cap_sums_built_farms() -> void:
 func test_population_cap_uses_per_level_value() -> void:
 	# Farm Lv3 = 12 pop per GDD
 	GameState.buildings = {
-		"farm_human": {"stage": 3, "construction_progress": 1.0},
+		"farm_1": {"building_id": "farm_human", "level": 3, "stage": GameEnums.BuildingStage.NORMAL},
 	}
 	assert_eq(ResourceManager.get_population_cap(), 12)
 
 
 func test_population_cap_caps_at_hard_limit() -> void:
-	# Force a mock that would exceed 100 (we can't easily build 6 farms in dict
-	# since same id = same entry; just verify the clamp by direct stage 5 farm
-	# even though that's only 20 pop, then test logic with a sentinel).
-	GameState.buildings = {"farm_human": {"stage": 5, "construction_progress": 1.0}}
+	# Lv5 farm = 20 pop. Single farm, so cap stays under POPULATION_HARD_CAP (100).
+	GameState.buildings = {
+		"farm_1": {"building_id": "farm_human", "level": 5, "stage": GameEnums.BuildingStage.NORMAL},
+	}
 	var cap: int = ResourceManager.get_population_cap()
 	assert_lte(cap, ResourceManager.POPULATION_HARD_CAP)
 	assert_eq(cap, 20)
@@ -178,7 +178,7 @@ func test_default_gold_capacity_when_no_buildings() -> void:
 func test_gold_capacity_includes_built_goldmine() -> void:
 	# Goldmine Lv2 capacity 2500 + default 1000 = 3500
 	GameState.buildings = {
-		"goldmine_human": {"stage": 2, "construction_progress": 1.0},
+		"gm_1": {"building_id": "goldmine_human", "level": 2, "stage": GameEnums.BuildingStage.NORMAL},
 	}
 	assert_eq(ResourceManager.get_capacity("gold"),
 		ResourceManager.DEFAULT_GOLD_CAPACITY + 2500)
@@ -186,7 +186,7 @@ func test_gold_capacity_includes_built_goldmine() -> void:
 
 func test_wood_capacity_includes_lumbermill() -> void:
 	GameState.buildings = {
-		"lumbermill_human": {"stage": 3, "construction_progress": 1.0},
+		"lm_1": {"building_id": "lumbermill_human", "level": 3, "stage": GameEnums.BuildingStage.NORMAL},
 	}
 	assert_eq(ResourceManager.get_capacity("wood"),
 		ResourceManager.DEFAULT_WOOD_CAPACITY + 4800)

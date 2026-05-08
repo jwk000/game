@@ -180,17 +180,18 @@ func test_tick_zero_delta_no_op() -> void:
 # ─── Capacity capping ─────────────────────────────────────────────────────
 
 func test_tick_grant_capped_at_storage() -> void:
-	# DEFAULT_GOLD_CAPACITY = 1000 (no goldmines built so capacity not extended).
-	# Set gold near cap, accumulate, and verify it caps cleanly.
-	GameState.resources["gold"] = 999
+	# Lv5 goldmine adds 35000 storage on top of DEFAULT_GOLD_CAPACITY (1000) = 36000.
+	# Set gold to (cap - 1) so any grant at all would overflow.
 	GameState.buildings["gm_1"] = {
 		"building_id": "goldmine_human", "level": 5, "stage": GameEnums.BuildingStage.NORMAL,
 	}
 	EventBus.building_constructed.emit("goldmine_human", Vector2i.ZERO)
-	# Lv5 = 58.333/min → 1 minute would grant 58, but capacity caps at 1000.
+	var cap: int = ResourceManager.get_capacity("gold")
+	GameState.resources["gold"] = cap - 1
+	# Lv5 rate = 58.333/min → 60s = 58 gold attempted; cap clamps to 1.
 	ProductionManager.tick(60.0)
-	assert_lte(int(GameState.resources["gold"]), 1000,
-		"Gold should not exceed capacity cap (1000 default + goldmine bonus)")
+	assert_lte(int(GameState.resources["gold"]), cap,
+		"Gold should not exceed capacity cap (effective=%d)" % cap)
 
 
 # ─── Offline catch-up ─────────────────────────────────────────────────────
@@ -239,11 +240,14 @@ func test_settle_offline_capped_at_storage() -> void:
 		"building_id": "goldmine_human", "level": 1, "stage": GameEnums.BuildingStage.NORMAL,
 	}
 	EventBus.building_constructed.emit("goldmine_human", Vector2i.ZERO)
-	# Gold near cap, run 8h offline → would grant ~800, but cap is 1000.
-	GameState.resources["gold"] = 950
+	# goldmine Lv1 storage = 1000 + DEFAULT_GOLD_CAPACITY 1000 = effective cap 2000.
+	# 8h offline @ 1.667/min = 800 → starting near cap should overflow.
+	# Set gold to 1950, expect cap at 2000 with 'gold' in capped_keys.
+	GameState.resources["gold"] = 1950
 	var result: Dictionary = ProductionManager.settle_offline(28800)
-	assert_lte(int(GameState.resources["gold"]), 1000,
-		"Offline grant must respect storage cap")
+	var cap: int = ResourceManager.get_capacity("gold")
+	assert_lte(int(GameState.resources["gold"]), cap,
+		"Offline grant must respect storage cap (effective=%d)" % cap)
 	assert_true(result.get("capped_keys", []).has("gold"),
 		"capped_keys must report 'gold' when overflow occurred")
 
