@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3 uid="uid://m2arcn0000001"]
+
+[ext_resource type="Script" uid="uid://bire0pi827sj6" path="res://scripts/buildings/building_data.gd" id="1_arcn_script"]
+
+[resource]
+script = ExtResource("1_arcn_script")
+building_id = &"arcane_sanctum_human"
+display_name = "Arcane Sanctum"
+description = "Trains Iron Pact casters: Field Priests, Sorceresses. Unlocks at HQ Lv3."
+race = 1
+icon = null
+category = 1
+requires_hold_level = 3
+unlock_at_hold_level = 3
+requires_hold_level_per_level = PackedInt32Array(3, 4, 5)
+max_instances = 1
+slot_id = &"military"
+prerequisites = []
+max_hp = 900
+armor_type = 3
+armor_value = 5
+grid_size = 2
+cost_gold_per_level = PackedInt32Array(400, 1200, 3500)
+cost_wood_per_level = PackedInt32Array(250, 800, 2500)
+build_time_sec_per_level = PackedFloat32Array(420.0, 2400.0, 7200.0)
+max_level = 3
+trainable_units = []
+population_provided_per_level = PackedInt32Array(0)
+gold_per_minute_per_level = PackedFloat32Array(0.0)
+wood_per_minute_per_level = PackedFloat32Array(0.0)
+storage_capacity_gold_per_level = PackedInt32Array(0)
+storage_capacity_wood_per_level = PackedInt32Array(0)
+can_attack = false
+attack_damage = 0
+attack_range = 0
+attack_type = 0
+attack_interval = 1.5
+sprite_per_level = []
+construction_vfx_scene = ""
+sfx_construction_complete = ""
+metadata/_custom_type_script = "uid://bire0pi827sj6"

@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3 uid="uid://m2gold0000001"]
+
+[ext_resource type="Script" uid="uid://bire0pi827sj6" path="res://scripts/buildings/building_data.gd" id="1_gold_script"]
+
+[resource]
+script = ExtResource("1_gold_script")
+building_id = &"goldmine_human"
+display_name = "Goldmine"
+description = "Produces gold over time. Storage capacity caps how much can accumulate while offline. Iron Pact variant uses pickaxe motif."
+race = 1
+icon = null
+category = 2
+requires_hold_level = 1
+unlock_at_hold_level = 1
+requires_hold_level_per_level = PackedInt32Array(1, 1, 2, 3, 4)
+max_instances = 3
+slot_id = &"production"
+prerequisites = []
+max_hp = 800
+armor_type = 3
+armor_value = 4
+grid_size = 1
+cost_gold_per_level = PackedInt32Array(60, 250, 600, 1500, 3500)
+cost_wood_per_level = PackedInt32Array(30, 150, 300, 1000, 2500)
+build_time_sec_per_level = PackedFloat32Array(45.0, 240.0, 900.0, 3600.0, 14400.0)
+max_level = 5
+trainable_units = []
+population_provided_per_level = PackedInt32Array(0)
+gold_per_minute_per_level = PackedFloat32Array(1.667, 4.167, 10.0, 25.0, 58.333)
+wood_per_minute_per_level = PackedFloat32Array(0.0)
+storage_capacity_gold_per_level = PackedInt32Array(1000, 2500, 6000, 15000, 35000)
+storage_capacity_wood_per_level = PackedInt32Array(0)
+can_attack = false
+attack_damage = 0
+attack_range = 0
+attack_type = 0
+attack_interval = 1.5
+sprite_per_level = []
+construction_vfx_scene = ""
+sfx_construction_complete = ""
+metadata/_custom_type_script = "uid://bire0pi827sj6"

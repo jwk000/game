@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="BuildingData" load_steps=2 format=3 uid="uid://m2barr0000001"]
+
+[ext_resource type="Script" uid="uid://bire0pi827sj6" path="res://scripts/buildings/building_data.gd" id="1_barr_script"]
+
+[resource]
+script = ExtResource("1_barr_script")
+building_id = &"barracks_human"
+display_name = "Barracks"
+description = "Trains Iron Pact infantry: Footmen, Riflemen, Knights. Each level adds a training queue slot capacity (level x 2)."
+race = 1
+icon = null
+category = 1
+requires_hold_level = 1
+unlock_at_hold_level = 1
+requires_hold_level_per_level = PackedInt32Array(1, 1, 2, 4, 5)
+max_instances = 2
+slot_id = &"military"
+prerequisites = []
+max_hp = 1200
+armor_type = 3
+armor_value = 6
+grid_size = 2
+cost_gold_per_level = PackedInt32Array(120, 400, 1000, 3000, 8000)
+cost_wood_per_level = PackedInt32Array(80, 250, 700, 2000, 5000)
+build_time_sec_per_level = PackedFloat32Array(60.0, 360.0, 1200.0, 4800.0, 18000.0)
+max_level = 5
+trainable_units = []
+population_provided_per_level = PackedInt32Array(0)
+gold_per_minute_per_level = PackedFloat32Array(0.0)
+wood_per_minute_per_level = PackedFloat32Array(0.0)
+storage_capacity_gold_per_level = PackedInt32Array(0)
+storage_capacity_wood_per_level = PackedInt32Array(0)
+can_attack = false
+attack_damage = 0
+attack_range = 0
+attack_type = 0
+attack_interval = 1.5
+sprite_per_level = []
+construction_vfx_scene = ""
+sfx_construction_complete = ""
+metadata/_custom_type_script = "uid://bire0pi827sj6"
