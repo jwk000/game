@@ -1,0 +1,61 @@
+[gd_scene load_steps=2 format=3 uid="uid://df234k2k3df"]
+
+[ext_resource type="Script" path="res://scripts/ui/build_menu.gd" id="1_abcde"]
+
+[node name="BuildMenu" type="PopupPanel"]
+size = Vector2i(720, 960)
+exclusive = true
+script = ExtResource("1_abcde")
+
+[node name="MarginContainer" type="MarginContainer" parent="."]
+offset_left = 4.0
+offset_top = 4.0
+offset_right = 716.0
+offset_bottom = 956.0
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 24
+
+[node name="VBoxContainer" type="VBoxContainer" parent="MarginContainer"]
+layout_mode = 2
+
+[node name="Header" type="HBoxContainer" parent="MarginContainer/VBoxContainer"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="MarginContainer/VBoxContainer/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 36
+text = "建造"
+
+[node name="CloseBtn" type="Button" parent="MarginContainer/VBoxContainer/Header"]
+layout_mode = 2
+text = "✕"
+
+[node name="ScrollContainer" type="ScrollContainer" parent="MarginContainer/VBoxContainer"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+vertical_scroll_mode = 1
+
+[node name="BuildingList" type="VBoxContainer" parent="MarginContainer/VBoxContainer/ScrollContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Footer" type="HBoxContainer" parent="MarginContainer/VBoxContainer"]
+layout_mode = 2
+
+[node name="CostLabel" type="Label" parent="MarginContainer/VBoxContainer/Footer"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "需要：💰 0  🪵 0  ⏱ 0s"
+
+[node name="CancelBtn" type="Button" parent="MarginContainer/VBoxContainer/Footer"]
+layout_mode = 2
+text = "取消"
+
+[node name="ConfirmBtn" type="Button" parent="MarginContainer/VBoxContainer/Footer"]
+layout_mode = 2
+text = "确认建造"
