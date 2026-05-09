@@ -1,0 +1,232 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/queue_status_bar.gd" id="1_queue_bar"]
+
+[node name="QueueStatusBar" type="Control"]
+layout_mode = 3
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -80.0
+grow_horizontal = 2
+grow_vertical = 0
+script = ExtResource("1_queue_bar")
+
+[node name="ColorRect" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.1, 0.1, 0.1, 0.9)
+
+[node name="HBoxContainer" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 0
+
+[node name="BuildSection" type="Button" parent="HBoxContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+flat = true
+
+[node name="MarginContainer" type="MarginContainer" parent="HBoxContainer/BuildSection"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+mouse_filter = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="HBoxContainer/BuildSection/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="HeaderRow" type="HBoxContainer" parent="HBoxContainer/BuildSection/MarginContainer/VBoxContainer"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="IconLabel" type="Label" parent="HBoxContainer/BuildSection/MarginContainer/VBoxContainer/HeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.835, 0.42, 1)
+text = "[Build]"
+
+[node name="RedDot" type="ColorRect" parent="HBoxContainer/BuildSection/MarginContainer/VBoxContainer/HeaderRow"]
+visible = false
+custom_minimum_size = Vector2(8, 8)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(1, 0.231, 0.188, 1)
+
+[node name="JobRow" type="HBoxContainer" parent="HBoxContainer/BuildSection/MarginContainer/VBoxContainer"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="NameLabel" type="Label" parent="HBoxContainer/BuildSection/MarginContainer/VBoxContainer/JobRow"]
+layout_mode = 2
+text = "idle"
+
+[node name="ProgressBar" type="ProgressBar" parent="HBoxContainer/BuildSection/MarginContainer/VBoxContainer/JobRow"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+max_value = 1.0
+show_percentage = false
+
+[node name="TimeLabel" type="Label" parent="HBoxContainer/BuildSection/MarginContainer/VBoxContainer/JobRow"]
+visible = false
+layout_mode = 2
+text = "--:--"
+
+[node name="Divider1" type="ColorRect" parent="HBoxContainer"]
+custom_minimum_size = Vector2(1, 0)
+layout_mode = 2
+color = Color(0.267, 0.267, 0.267, 1)
+
+[node name="TrainSection" type="Button" parent="HBoxContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+flat = true
+
+[node name="MarginContainer" type="MarginContainer" parent="HBoxContainer/TrainSection"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+mouse_filter = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="HBoxContainer/TrainSection/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="HeaderRow" type="HBoxContainer" parent="HBoxContainer/TrainSection/MarginContainer/VBoxContainer"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="IconLabel" type="Label" parent="HBoxContainer/TrainSection/MarginContainer/VBoxContainer/HeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.835, 0.42, 1)
+text = "[Train]"
+
+[node name="QueueLabel" type="Label" parent="HBoxContainer/TrainSection/MarginContainer/VBoxContainer/HeaderRow"]
+layout_mode = 2
+text = "0/0"
+
+[node name="RedDot" type="ColorRect" parent="HBoxContainer/TrainSection/MarginContainer/VBoxContainer/HeaderRow"]
+visible = false
+custom_minimum_size = Vector2(8, 8)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(1, 0.231, 0.188, 1)
+
+[node name="JobRow" type="HBoxContainer" parent="HBoxContainer/TrainSection/MarginContainer/VBoxContainer"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="NameLabel" type="Label" parent="HBoxContainer/TrainSection/MarginContainer/VBoxContainer/JobRow"]
+layout_mode = 2
+text = "idle"
+
+[node name="ProgressBar" type="ProgressBar" parent="HBoxContainer/TrainSection/MarginContainer/VBoxContainer/JobRow"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+max_value = 1.0
+show_percentage = false
+
+[node name="TimeLabel" type="Label" parent="HBoxContainer/TrainSection/MarginContainer/VBoxContainer/JobRow"]
+visible = false
+layout_mode = 2
+text = "--:--"
+
+[node name="Divider2" type="ColorRect" parent="HBoxContainer"]
+custom_minimum_size = Vector2(1, 0)
+layout_mode = 2
+color = Color(0.267, 0.267, 0.267, 1)
+
+[node name="ResearchSection" type="Button" parent="HBoxContainer"]
+layout_mode = 2
+size_flags_horizontal = 3
+flat = true
+
+[node name="MarginContainer" type="MarginContainer" parent="HBoxContainer/ResearchSection"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 8
+mouse_filter = 2
+
+[node name="VBoxContainer" type="VBoxContainer" parent="HBoxContainer/ResearchSection/MarginContainer"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+
+[node name="HeaderRow" type="HBoxContainer" parent="HBoxContainer/ResearchSection/MarginContainer/VBoxContainer"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="IconLabel" type="Label" parent="HBoxContainer/ResearchSection/MarginContainer/VBoxContainer/HeaderRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.835, 0.42, 1)
+text = "[Research]"
+
+[node name="RedDot" type="ColorRect" parent="HBoxContainer/ResearchSection/MarginContainer/VBoxContainer/HeaderRow"]
+visible = false
+custom_minimum_size = Vector2(8, 8)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(1, 0.231, 0.188, 1)
+
+[node name="JobRow" type="HBoxContainer" parent="HBoxContainer/ResearchSection/MarginContainer/VBoxContainer"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="NameLabel" type="Label" parent="HBoxContainer/ResearchSection/MarginContainer/VBoxContainer/JobRow"]
+layout_mode = 2
+text = "idle"
+
+[node name="ProgressBar" type="ProgressBar" parent="HBoxContainer/ResearchSection/MarginContainer/VBoxContainer/JobRow"]
+visible = false
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+mouse_filter = 2
+max_value = 1.0
+show_percentage = false
+
+[node name="TimeLabel" type="Label" parent="HBoxContainer/ResearchSection/MarginContainer/VBoxContainer/JobRow"]
+visible = false
+layout_mode = 2
+text = "--:--"

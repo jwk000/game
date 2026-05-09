@@ -3,6 +3,8 @@
 [ext_resource type="Script" path="res://scripts/base/base_camp.gd" id="1_controller"]
 [ext_resource type="Script" path="res://scripts/base/base_camp_grid.gd" id="2_grid"]
 [ext_resource type="Script" path="res://scripts/base/base_camp_camera.gd" id="3_camera"]
+[ext_resource type="PackedScene" path="res://scenes/ui/queue_status_bar.tscn" id="5_queue_bar"]
+
 [ext_resource type="PackedScene" uid="uid://df234k2k3df" path="res://scenes/ui/build_menu.tscn" id="4_build_menu"]
 
 [node name="BaseCamp" type="Node2D"]
@@ -70,4 +72,10 @@ offset_bottom = -150.0
 grow_horizontal = 2
 grow_vertical = 0
 text = "取消"
+
+
+[node name="QueueStatusLayer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="QueueStatusBar" parent="QueueStatusLayer" instance=ExtResource("5_queue_bar")]
 
